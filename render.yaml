@@ -1,0 +1,12 @@
+# Render Blueprint: deploys Code Creater as a free static site.
+# In Render: New → Blueprint → pick this repo.
+services:
+  - type: web
+    name: codecreater
+    runtime: static
+    buildCommand: echo "No build step"
+    staticPublishPath: .
+    headers:
+      - path: /*
+        name: Cache-Control
+        value: no-cache
