@@ -354,8 +354,9 @@ moveStar();
     const errs = logs.filter((l) => l.level === 'error').length;
     $('stConsoleCount').textContent = errs ? `${errs} error${errs > 1 ? 's' : ''}` : '';
     $('stFixBtn').hidden = !errs;
+    $('stShowErrs').textContent = errs ? `⚠ ${errs}` : '';
   }
-  function clearConsole() { $('stConsole').textContent = ''; $('stConsoleCount').textContent = ''; $('stFixBtn').hidden = true; }
+  function clearConsole() { $('stConsole').textContent = ''; $('stConsoleCount').textContent = ''; $('stFixBtn').hidden = true; $('stShowErrs').textContent = ''; }
 
   /** Reload the preview and collect what it reports, for the AI. */
   function checkPreview() {
@@ -390,6 +391,14 @@ moveStar();
     $('stPreviewBox').classList.toggle('phone', state.device === 'phone');
     $('stDevice').textContent = state.device === 'phone' ? '🖥️ Desktop' : '📱 Phone';
   });
+  function showPreview(on) {
+    $('page-apps').classList.toggle('show-preview', on);
+    $('stShow').hidden = on;
+    $('stFull').hidden = !on;
+    if (!on && $('page-apps').classList.contains('full-preview')) $('stFull').click();
+  }
+  $('stShow').addEventListener('click', () => { showPreview(true); refreshPreview(); });
+  $('stHide').addEventListener('click', () => showPreview(false));
   $('stFull').addEventListener('click', () => {
     const on = $('page-apps').classList.toggle('full-preview');
     $('stFull').textContent = on ? '↙ Exit full view' : '⤢ Full view';
