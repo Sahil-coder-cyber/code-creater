@@ -35,6 +35,8 @@ npx serve .
 - `styles.css`: dark and light themes, layout
 - `core.js`: settings, saved projects, page switching, dialogs, downloads
 - `circuit.js`: parts library and circuit board (placing, wiring, breadboard connections)
+- `circuitsim.js`: runs the circuit (electricity, LEDs, motors, sensors) and the Arduino code on the board
+- `arduino-blocks.js`: Tinkercad-style Arduino blocks for Circuit mode
 - `robot.js`: robot world, simulator, robot blocks and the animated arena
 - `ai.js`: the shared AI chat (Claude on claude.ai, or the visitor's API key elsewhere)
 - `hardware.js`: Hardware coding page (blocks, editor, code runners, robot AI tools)

@@ -1,4 +1,7 @@
-/* Hardware coding: blocks or code that drive the simulated robot.
+/* Hardware coding: blocks or code that drive the simulated robot (Sprite tab) or the board in a
+ * circuit (Circuit & parts tab). The side tab picks the mode: Sprite mode uses Scratch-style robot
+ * blocks and JavaScript/Python; Circuit mode uses Arduino blocks and Arduino C++ (see
+ * arduino-blocks.js and circuitsim.js). Run runs whichever mode is open.
  *
  * Blocks view:  drag Blockly blocks; they're turned into JavaScript or Python as you go.
  * Code view:    write code by hand in a CodeMirror editor.
@@ -15,6 +18,7 @@
   const LANGS = {
     javascript: { label: 'JavaScript', mode: 'javascript', ext: 'js', generator: () => javascript.javascriptGenerator },
     python:     { label: 'Python',     mode: 'python',     ext: 'py', generator: () => python.pythonGenerator },
+    arduino:    { label: 'Arduino (C++)', mode: 'text/x-c++src', ext: 'ino', generator: null },
   };
 
   const EXAMPLES = {
@@ -52,13 +56,17 @@
   };
 
   const newProjectData = () => ({
-    lang: 'javascript', view: 'blocks', blocks: STARTER_BLOCKS,
-    buffers: { javascript: EXAMPLES.javascript.square, python: EXAMPLES.python.square },
+    mode: 'sprite', lang: 'javascript', view: 'blocks', blocks: STARTER_BLOCKS, circuitBlocks: CC.arduinoBlocks.STARTER,
+    buffers: { javascript: EXAMPLES.javascript.square, python: EXAMPLES.python.square, arduino: CC.circuitSim.defaultCode() },
   });
+  const modeOfSide = (side) => (side === 'robot' ? 'sprite' : side === 'circuit' ? 'circuit' : null);
 
   // ---------- state ----------
-  const state = { projectId: null, view: 'blocks', side: CC.store.get('cc.side', 'robot'), lang: 'javascript', buffers: { javascript: '', python: '' }, loading: false };
-  if (!['ai', 'robot', 'code'].includes(state.side)) state.side = 'robot';
+  const state = {
+    projectId: null, view: 'blocks', side: CC.store.get('cc.side', 'robot'), lang: 'javascript', loading: false,
+    mode: null, spriteLang: 'javascript', blocksByMode: { sprite: null, circuit: null }, buffers: { javascript: '', python: '', arduino: '' },
+  };
+  if (!['ai', 'robot', 'code', 'circuit'].includes(state.side)) state.side = 'robot';
 
   // ---------- Blockly ----------
   const num = (n) => ({ shadow: { type: 'math_number', fields: { NUM: n } } });
@@ -169,7 +177,11 @@
       Tab: (cm) => cm.execCommand(cm.somethingSelected() ? 'indentMore' : 'insertSoftTab'),
     },
   });
-  editor.on('change', () => { state.buffers[state.lang] = editor.getValue(); scheduleSave(); });
+  editor.on('change', () => {
+    state.buffers[state.lang] = editor.getValue();
+    if (!state.loading && current) stop('■ Stopped: you changed the code.');
+    scheduleSave();
+  });
 
   const generatedView = CodeMirror($('generatedCode'), { value: '', mode: 'javascript', theme: cmTheme(), readOnly: true, lineNumbers: true });
 
@@ -192,6 +204,9 @@
   // Like Blockly's workspaceToCode, but event handlers ("when robot bumps") come first so they are
   // set up before the main program runs.
   function generateCode(lang = state.lang) {
+    if (lang === 'arduino') {
+      try { return CC.arduinoBlocks.generate(workspace); } catch (err) { return `// Could not generate code: ${err.message}`; }
+    }
     const gen = LANGS[lang].generator();
     try {
       gen.init(workspace);
@@ -216,6 +231,8 @@
 
   workspace.addChangeListener((e) => {
     if (e.isUiEvent || state.loading) return;
+    // Changing the blocks that are running stops the run.
+    if (current && current.source === 'blocks' && generateCode(current.lang) !== current.code) stop('■ Stopped: you changed the blocks.');
     updateGenerated();
     scheduleSave();
   });
@@ -231,9 +248,11 @@
   function saveNow() {
     clearTimeout(saveTimer);
     if (!state.projectId) return;
+    const cur = Blockly.serialization.workspaces.save(workspace);
     const ok = CC.projects.save(state.projectId, {
-      lang: state.lang, view: state.view, buffers: state.buffers,
-      blocks: Blockly.serialization.workspaces.save(workspace),
+      mode: state.mode, lang: state.spriteLang, view: state.view, buffers: state.buffers,
+      blocks: state.mode === 'circuit' ? state.blocksByMode.sprite : cur,
+      circuitBlocks: state.mode === 'circuit' ? cur : state.blocksByMode.circuit,
       circuit: circuit.get(),
     });
     $('hwSaved').textContent = ok ? 'Saved ✓' : 'Not saved (storage full or blocked)';
@@ -247,16 +266,11 @@
     const data = { ...newProjectData(), ...(CC.projects.get(id) || {}) };
     state.loading = true;
     state.projectId = id;
-    state.buffers = { javascript: '', python: '', ...data.buffers };
-    try {
-      workspace.clear();
-      Blockly.serialization.workspaces.load(data.blocks || STARTER_BLOCKS, workspace);
-    } catch (err) {
-      console.warn('Could not load blocks:', err);
-      workspace.clear();
-      Blockly.serialization.workspaces.load(STARTER_BLOCKS, workspace);
-    }
-    setLang(LANGS[data.lang] ? data.lang : 'javascript');
+    state.buffers = { javascript: '', python: '', arduino: CC.circuitSim.defaultCode(), ...data.buffers };
+    state.blocksByMode = { sprite: data.blocks || STARTER_BLOCKS, circuit: data.circuitBlocks || CC.arduinoBlocks.STARTER };
+    state.spriteLang = data.lang === 'python' ? 'python' : 'javascript';
+    state.mode = null;
+    setMode(modeOfSide(state.side) || (data.mode === 'circuit' ? 'circuit' : 'sprite'), true);
     setView(data.view === 'code' ? 'code' : 'blocks');
     circuit.set(data.circuit);
     state.loading = false;
@@ -290,7 +304,7 @@
     if (name) { CC.projects.rename(state.projectId, name); $('hwName').textContent = name; }
   });
   $('hwNew').addEventListener('click', async () => {
-    const name = await CC.dialog.prompt('New robot project', 'My robot', { okText: 'Create' });
+    const name = await CC.dialog.prompt('New hardware project', 'My project', { okText: 'Create' });
     if (!name) return;
     openProject(CC.projects.create('hardware', name, newProjectData()).id);
   });
@@ -312,10 +326,48 @@
     document.querySelectorAll('#page-hardware .side-pane').forEach((p) => p.classList.toggle('active', p.id === `side-${side}`));
     if (side === 'code') generatedView.refresh();
     if (side === 'circuit') circuit.refresh();
+    const mode = modeOfSide(side);
+    if (mode && state.projectId) setMode(mode);
+  }
+
+  // Sprite mode: Scratch-style robot blocks, JavaScript or Python.
+  // Circuit mode: Tinkercad-style Arduino blocks, Arduino C++, and Run simulates the circuit.
+  function loadWorkspace(json, fallback) {
+    workspace.clear();
+    try { Blockly.serialization.workspaces.load(json || fallback, workspace); }
+    catch (err) { console.warn('Could not load blocks:', err); workspace.clear(); Blockly.serialization.workspaces.load(fallback, workspace); }
+  }
+  function setMode(mode, force) {
+    if (!force && mode === state.mode) return;
+    if (current) stop();
+    const was = state.loading;
+    state.loading = true;
+    if (state.mode) state.blocksByMode[state.mode] = Blockly.serialization.workspaces.save(workspace);
+    state.mode = mode;
+    const circ = mode === 'circuit';
+    workspace.updateToolbox(circ ? CC.arduinoBlocks.toolbox : toolbox);
+    loadWorkspace(state.blocksByMode[mode], circ ? CC.arduinoBlocks.STARTER : STARTER_BLOCKS);
+    for (const o of $('language').options) o.hidden = circ ? o.value !== 'arduino' : o.value === 'arduino';
+    $('language').disabled = circ;
+    $('serialForm').hidden = !circ;
+    $('page-hardware').classList.toggle('circuit-mode', circ);
+    fillExamples();
+    setLang(circ ? 'arduino' : state.spriteLang);
+    state.loading = was;
+    updateGenerated();
+    scheduleSave();
+  }
+  function fillExamples() {
+    const sel = $('exampleSelect');
+    const list = state.mode === 'circuit'
+      ? Object.entries(CC.circuitSim.EXAMPLES).map(([k, e]) => [k, e.label])
+      : [['square', 'Robot: draw a square'], ['avoid', 'Robot: avoid walls'], ['line', 'Robot: follow the line'], ['dance', 'Robot: dance'], ['hello', 'Hello world'], ['loop', 'Loop & math']];
+    sel.innerHTML = '<option value="">Load example…</option>' + list.map(([k, l]) => `<option value="${k}">${CC.esc ? CC.esc(l) : l.replace(/&/g, '&amp;')}</option>`).join('');
   }
 
   function setLang(lang) {
     state.lang = lang;
+    if (state.mode !== 'circuit' && lang !== 'arduino') state.spriteLang = lang;
     $('language').value = lang;
     $('genLangLabel').textContent = LANGS[lang].label;
     const was = state.loading;
@@ -361,7 +413,7 @@
   });
 
   $('exampleSelect').addEventListener('change', (e) => {
-    const ex = EXAMPLES[state.lang][e.target.value];
+    const ex = state.mode === 'circuit' ? CC.circuitSim.EXAMPLES[e.target.value]?.code : EXAMPLES[state.lang][e.target.value];
     e.target.value = '';
     if (ex) { editor.setValue(ex); setView('code'); } // undo with Ctrl+Z
   });
@@ -386,7 +438,25 @@
   // ---------- output ----------
   const outputLines = [];
   let lastError = '';
+  let serialOpen = false; // the last Output line is waiting for more Serial.print text
+  function serialWrite(text, newline, cls) {
+    const out = $('output');
+    if (serialOpen && !cls && out.lastChild) {
+      out.lastChild.textContent += text;
+      outputLines[outputLines.length - 1] += text;
+      out.scrollTop = out.scrollHeight;
+    } else print(text, cls);
+    serialOpen = !newline && !cls;
+  }
+  $('serialForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const t = $('serialIn').value;
+    if (!circuit.simRunning()) { print('Start the simulation first, then send text to the board.', 'info'); return; }
+    circuit.serialSend(`${t}\n`);
+    $('serialIn').value = '';
+  });
   function print(text, cls) {
+    serialOpen = false;
     const out = $('output');
     const line = document.createElement('div');
     if (cls) line.className = cls;
@@ -530,7 +600,7 @@
       notes: r.notes,
       ...extra,
     };
-    if (r.robot.used || r.robot.light || r.robot.said || r.robot.messages.length) {
+    if (r.robot && (r.robot.used || r.robot.light || r.robot.said || r.robot.messages.length)) {
       out.robot = {
         start: { x: R.WORLD.start.x, y: R.WORLD.start.y, heading: 0 },
         end: { x: r.robot.x, y: r.robot.y, heading: r.robot.heading },
@@ -551,6 +621,7 @@
 
   /** Run the program. Resolves with a summary as soon as the code has finished (the animation may still be playing). */
   function run({ source, fromUser = false } = {}) {
+    if (state.mode === 'circuit') return runCircuit({ source, fromUser });
     stop();
     const lang = state.lang;
     source = source || (state.view === 'blocks' ? 'blocks' : 'editor');
@@ -570,7 +641,7 @@
 
     return new Promise((resolve) => {
       current = {
-        lang, source, worker, resolve, timer: null, workerDone: false,
+        lang, source, worker, resolve, timer: null, workerDone: false, code,
         result: { output: [], errors: [], notes: [], robot: { bumps: 0, used: false, messages: [] } },
       };
       $('runBtn').disabled = true;
@@ -579,6 +650,32 @@
       else setStatus(lang === 'python' ? 'loading Python (first run takes a few seconds)…' : 'starting…');
       worker.postMessage(code);
     });
+  }
+
+  // Circuit mode: simulate the circuit, with the code running on its board. It keeps running
+  // until Stop, or until the circuit or the code changes.
+  function runCircuit({ source, fromUser }) {
+    stop();
+    source = source || (state.view === 'blocks' ? 'blocks' : 'editor');
+    const code = source === 'blocks' ? generateCode('arduino') : editor.getValue();
+    $('askAiBtn').hidden = true;
+    if (fromUser && state.side !== 'circuit') setSide('circuit');
+    const run = { circuit: true, lang: 'arduino', source, code, resolve: null, timer: null, result: { output: [], errors: [], notes: [] } };
+    const done = new Promise((res) => { run.resolve = res; });
+    current = run;
+    $('runBtn').disabled = true;
+    $('stopBtn').disabled = false;
+    setStatus('simulating…');
+    print(`— simulating the circuit (code ${source === 'blocks' ? 'from blocks' : 'from editor'}) —`, 'info');
+    if (!circuit.get().parts.length) print('The circuit is empty: add parts in the Circuit & parts tab.', 'info');
+    const board = circuit.startSim(code, {
+      onSerial: (text, newline, cls) => { if (current === run) { serialWrite(text, newline, cls); run.result.output.push(text); } },
+      onError: (m) => { if (current === run) { print(m, 'err'); run.result.errors.push(m); } },
+    });
+    if (board) run.result.notes.push(`The code runs on ${board}.`);
+    // For the AI helper: report what is happening after a few seconds (the simulation keeps going).
+    run.timer = setTimeout(() => run.resolve(finalResult(run, { simulation: circuit.simReport(), still_running: true })), 3000);
+    return done;
   }
 
   // The stage calls this for ops that aren't robot movement, in step with the animation.
@@ -609,6 +706,7 @@
   function stop(message) {
     if (!current) return;
     const run = current;
+    if (run.circuit) { circuit.stopSim(message || null); return; } // onSimEnd finishes the run
     if (!run.workerDone) {
       run.worker.terminate();
       if (workers[run.lang] === run.worker) workers[run.lang] = null; // a fresh worker is made next time
@@ -620,14 +718,16 @@
 
   // ---------- AI helper ----------
   function snapshot() {
-    return { lang: state.lang, view: state.view, buffers: { ...state.buffers }, blocks: Blockly.serialization.workspaces.save(workspace), circuit: circuit.get() };
+    return { mode: state.mode, spriteLang: state.spriteLang, view: state.view, buffers: { ...state.buffers }, blocksByMode: { ...state.blocksByMode, [state.mode]: Blockly.serialization.workspaces.save(workspace) }, circuit: circuit.get() };
   }
   function restore(s) {
     state.loading = true;
     state.buffers = { ...s.buffers };
-    workspace.clear();
-    Blockly.serialization.workspaces.load(s.blocks, workspace);
-    setLang(s.lang);
+    state.blocksByMode = { ...s.blocksByMode };
+    state.spriteLang = s.spriteLang;
+    state.mode = null;
+    setMode(s.mode, true);
+    if (modeOfSide(state.side) && modeOfSide(state.side) !== s.mode) setSide(s.mode === 'circuit' ? 'circuit' : 'robot');
     setView(s.view);
     circuit.set(s.circuit);
     state.loading = false;
@@ -635,7 +735,9 @@
     saveNow();
   }
   function setCode(lang, code) {
-    if (!LANGS[lang]) throw new Error('language must be javascript or python');
+    if (!LANGS[lang]) throw new Error('language must be javascript, python or arduino');
+    if (lang === 'arduino') setSide('circuit');
+    else if (state.mode === 'circuit') setSide('robot');
     if (lang !== state.lang) setLang(lang);
     editor.setValue(String(code));
     setView('code');
@@ -687,21 +789,38 @@ Robot blocks:
 - Control & timing: robot_wait (SECS), robot_wait_until (COND boolean), robot_forever (statement DO; nothing can attach below), robot_repeat (TIMES, statement DO), robot_repeat_until (COND, DO), robot_if (COND, DO), robot_if_else (COND, DO, ELSE), robot_stop
 Standard blocks: logic_compare (fields OP EQ|NEQ|LT|LTE|GT|GTE; inputs A B), logic_operation (OP AND|OR; A B), logic_negate (BOOL), logic_boolean (BOOL TRUE|FALSE), math_number (NUM), math_arithmetic (OP ADD|MINUS|MULTIPLY|DIVIDE|POWER; A B), math_random_int (FROM TO), text (TEXT), text_join (extraState {"itemCount":2}; ADD0 ADD1), text_print (TEXT), variables_set (fields VAR {"id":varId}; input VALUE), variables_get (fields VAR {"id":varId}), math_change (fields VAR {"id":varId}; input DELTA). Declare every variable in "variables" and refer to it by id.
 
-Circuit builder (the "Circuit & parts" tab): a Tinkercad-style board where people place real electronics parts and wire them. It is a drawing for planning and learning: it does not simulate electricity and is not driven by the robot program. Use get_circuit to see it and build_circuit to make one when they ask for a circuit or wiring. Good habits: a resistor (220 or 330) in series with every LED; LED anode (+) towards the pin, cathode (−) to GND; GND of every part joined; motors through a driver (l298n, uln2003) or transistor, never straight from a pin; 3.3V parts (esp01, rfid) on 3V3. Coordinates are in units where 10 = one breadboard hole; lay parts out left to right with space between them. Wire colours: red for power, black for GND, others for signals. Simplest reliable layout: place parts apart and wire pin to pin directly; only use breadboard holes ("bb1.a5" etc.) when they ask for a breadboard. After building, read connected_groups to check every connection is what you meant.
+Two modes, picked by the side tab:
+- Sprite mode (the "Sprite" tab): the robot stage above, with Scratch-style robot blocks and JavaScript or Python.
+- Circuit mode (the "Circuit & parts" tab): a Tinkercad-style board where people place real electronics parts, wire them, and press Run (or "Start simulation") to simulate it. Electricity really flows: LEDs light (and burn out without a resistor), motors spin, servos turn, buzzers beep, relays click, LCDs and NeoPixels show what the code sends. While it runs, people click buttons/switches and move sliders for sensors (knob, light, temperature, distance…). The board (Arduino Uno/Nano/Mega, ESP32, Pico, micro:bit) runs Arduino C++ from the code editor (language "arduino") or from Arduino blocks. Serial.print output appears in Output, and people can type into the serial box. Any change to the circuit, blocks or code stops the run.
+Arduino code that works in the simulator: setup()/loop(), pinMode, digitalWrite, digitalRead, analogRead (0–1023 for 0–5V), analogWrite (PWM pins 3,5,6,9,10,11 on Uno), delay, millis, tone/noTone, pulseIn (ultrasonic ECHO), shiftOut (74HC595), map, constrain, random, Serial (print/println/available/read/readString/parseInt), Servo (attach/write), LiquidCrystal and LiquidCrystal_I2C (init/begin/backlight/clear/setCursor/print), Adafruit_NeoPixel (begin/setPixelColor/Color/ColorHSV/show/clear/fill/setBrightness), DHT (readTemperature/readHumidity). Pins are numbers (13) or A0–A5. A button wired pin → button → GND needs pinMode(pin, INPUT_PULLUP) and reads LOW when pressed. A floating input reads LOW.
+Arduino blocks (circuit mode, for build_blocks): hats ard_on_start (next chain = setup) and ard_forever (statement DO = loop; loose stacks also go in loop). Output: ard_builtin_led (fields STATE HIGH|LOW), ard_digital_write (fields PIN "0".."13"|"A0".."A5", STATE), ard_analog_write (fields PIN "3"|"5"|"6"|"9"|"10"|"11"; input VALUE), ard_servo (fields PIN; input ANGLE), ard_tone (fields PIN; inputs FREQ, SECS), ard_no_tone (PIN), ard_rgb (fields R G B pins, COLOUR one of #ff0000 #00ff00 #0000ff #ffff00 #ff8000 #8000ff #ff40a0 #00ffff #ffffff #000000), ard_serial_print (input TEXT; fields NL "ln"|""), ard_lcd_print (input TEXT; fields ROW "0"|"1", COL number), ard_lcd_clear, ard_neopixel (input INDEX; fields PIN, COLOUR). Input (values): ard_digital_read (PIN), ard_button (PIN; boolean, uses INPUT_PULLUP), ard_analog_read (PIN "A0".."A5"), ard_ultrasonic (fields TRIG, ECHO, UNIT cm|in), ard_temp (PIN; TMP36 °C), ard_millis (UNIT ms|s), ard_serial_available, ard_serial_read. Notation: ard_comment (field TEXT). Control: ard_wait (input TIME; field UNIT s|ms), ard_wait_until (COND), controls_repeat_ext (TIMES, DO), controls_whileUntil (fields MODE WHILE|UNTIL; BOOL, DO), controls_if (IF0, DO0, extraState {"hasElse":true} adds ELSE), controls_for (fields VAR; FROM TO BY DO), controls_flow_statements. Math: ard_high_low (STATE), ard_map (VALUE FL FH TL TH), logic_*, math_number, math_arithmetic, math_modulo, math_constrain, math_random_int, math_single, math_round, text, text_join; variables_set/variables_get/math_change.
+Building circuits: use get_circuit to see it and build_circuit to make one. Good habits: a resistor (220 or 330) in series with every LED; LED anode (+) towards the pin, cathode (−) to GND; GND of every part joined to the board's GND; motors through a driver (l298n, l293d) or transistor/MOSFET with its own battery, never straight from a pin; 3.3V parts (esp01, rfid) on 3V3. Coordinates are in units where 10 = one breadboard hole; lay parts out left to right with space between them. Wire colours: red for power, black for GND, others for signals. Simplest reliable layout: place parts apart and wire pin to pin directly; only use breadboard holes ("bb1.a5" etc.) when they ask for a breadboard. After building, read connected_groups to check every connection is what you meant, then write the code (write_code with language "arduino", or build_blocks with mode "circuit"), then run_program and read the simulation report (LED states, warnings, serial output) to check it really works.
 Parts (type: name. pins):
 ${CC.circuit.catalogText()}`;
 
   // ---------- circuit builder (side panel) ----------
-  const circuit = CC.circuit.create({ root: $('side-circuit'), onChange: () => scheduleSave() });
+  const circuit = CC.circuit.create({
+    root: $('side-circuit'),
+    onChange: () => scheduleSave(),
+    onRun: () => { setSide('circuit'); run({ fromUser: true }); },
+    onStop: () => stop('■ Stopped.'),
+    onSimEnd: (reason) => {
+      const run = current;
+      if (!run?.circuit) return;
+      if (reason) print(reason, 'info');
+      endRun(run, { simulation: null, stopped: reason || 'Stopped.' });
+    },
+  });
 
   const chat = CC.ai.createChat({
     root: $('side-ai'),
     title: 'AI coding helper',
-    greeting: "Hi! I'm your robot coding helper 🤖 What do you want the robot to do? Follow the line, dodge the boxes, draw a picture, dance… Tell me, or tap an idea below.",
+    greeting: "Hi! I'm your hardware coding helper. I can make the sprite robot follow lines and draw, or build a real circuit with an Arduino and make it run. What do you want to make?",
     chips: [
       { label: '🛤️ Follow the line', ask: 'Make my robot follow the black line using blocks.' },
       { label: '🧱 Avoid walls', ask: 'Make my robot drive around forever without crashing, using blocks. It should send a message when it turns.' },
       { label: '⭐ Draw a star', ask: 'Make my robot draw a colourful star with the pen.' },
+      { label: '💡 Blink an LED', ask: 'Build a circuit with an Arduino Uno, a resistor and an LED, and make the LED blink.' },
       { label: '✅ Check my program', ask: 'Check my program and tell me if it works.' },
     ],
     instructions: HW_INSTRUCTIONS,
@@ -712,28 +831,28 @@ ${CC.circuit.catalogText()}`;
     onAsk: () => setSide('ai'),
     tools: [
       { name: 'get_workspace', label: 'Looking at your program',
-        description: 'See what the person has: chosen language, open view (blocks or code), the editor code, the blocks (Blockly JSON), the code the blocks generate, and recent Output lines.',
+        description: 'See what the person has: the mode (sprite or circuit), chosen language, open view (blocks or code), the editor code, the blocks (Blockly JSON), the code the blocks generate, and recent Output lines.',
         input_schema: { type: 'object', properties: {} },
         run: () => {
           const blocks = JSON.stringify(Blockly.serialization.workspaces.save(workspace));
           return {
-            language: state.lang, open_view: state.view, editor_code: editor.getValue(),
+            mode: state.mode, language: state.lang, open_view: state.view, editor_code: editor.getValue(),
             blocks_json: blocks.length > 15000 ? `${blocks.slice(0, 15000)}…(cut)` : blocks,
             code_from_blocks: generateCode(), recent_output: outputLines.slice(-20).join('\n'),
           };
         } },
       { name: 'write_code', label: 'Writing code', changes: true,
-        description: 'Replace the code in the text editor and switch to the Code view.',
-        input_schema: { type: 'object', properties: { language: { type: 'string', enum: ['javascript', 'python'] }, code: { type: 'string', description: 'The complete program.' } }, required: ['language', 'code'] },
+        description: 'Replace the code in the text editor and switch to the Code view. language "arduino" is the code for the board in the circuit (switches to the Circuit & parts tab); javascript/python drive the sprite robot.',
+        input_schema: { type: 'object', properties: { language: { type: 'string', enum: ['javascript', 'python', 'arduino'] }, code: { type: 'string', description: 'The complete program.' } }, required: ['language', 'code'] },
         run: ({ language, code }) => setCode(language, code) },
       { name: 'build_blocks', label: 'Building blocks', changes: true,
-        description: 'Replace the block workspace with these blocks (Blockly JSON serialization) and switch to the Blocks view. Returns the code the blocks generate so you can check it.',
-        input_schema: { type: 'object', properties: { workspace: { type: 'object', description: '{"blocks":{"languageVersion":0,"blocks":[...]},"variables":[...]}' } }, required: ['workspace'] },
-        run: ({ workspace: ws }) => loadBlocks(ws) },
+        description: 'Replace the block workspace with these blocks (Blockly JSON serialization) and switch to the Blocks view. mode "sprite" = robot blocks, "circuit" = Arduino blocks for the circuit (default: the mode that is open). Returns the code the blocks generate so you can check it.',
+        input_schema: { type: 'object', properties: { workspace: { type: 'object', description: '{"blocks":{"languageVersion":0,"blocks":[...]},"variables":[...]}' }, mode: { type: 'string', enum: ['sprite', 'circuit'] } }, required: ['workspace'] },
+        run: ({ workspace: ws, mode }) => { if (mode && mode !== state.mode) setSide(mode === 'circuit' ? 'circuit' : 'robot'); return loadBlocks(ws); } },
       { name: 'get_circuit', label: 'Looking at your circuit',
         description: 'See the circuit in the "Circuit & parts" panel: every part (id, type, position, rotation, props), every wire ("partId.pin" to "partId.pin"), and connected_groups: which part pins end up electrically joined (through wires, breadboard strips, or legs plugged into the same breadboard column).',
         input_schema: { type: 'object', properties: {} },
-        run: () => circuit.summary() },
+        run: () => ({ ...circuit.summary(), simulation: circuit.simReport() || 'not running' }) },
       { name: 'build_circuit', label: 'Building the circuit', changes: true,
         description: 'Replace the whole circuit in the "Circuit & parts" panel. Give every part an id, a type from the parts list, and x/y (multiples of 10; leave about 40 units between parts). Wires join two pins written "partId.pin". Returns the new circuit with its connected groups so you can check it.',
         input_schema: { type: 'object', properties: {
@@ -742,7 +861,7 @@ ${CC.circuit.catalogText()}`;
         }, required: ['parts', 'wires'] },
         run: (spec) => { const r = circuit.build(spec); setSide('circuit'); return r; } },
       { name: 'run_program', label: 'Running it to check',
-        description: "Run the program and return its printed output, errors, notes, and what the robot did (final position, bumps, messages it sent, seconds of animation). Runs the blocks or the editor code, whichever view is open, unless 'source' says which.",
+        description: "Run the program. Sprite mode: returns printed output, errors, notes and what the robot did. Circuit mode: starts the circuit simulation with the board's code and, after 3 seconds, returns serial output, errors, and a simulation report (each LED/motor/servo/buzzer/LCD state, the board's pin states, and warnings like burnt LEDs or too much current); it keeps running for the person. Runs the blocks or the editor code, whichever view is open, unless 'source' says which.",
         input_schema: { type: 'object', properties: { source: { type: 'string', enum: ['blocks', 'editor'] } } },
         run: ({ source } = {}) => run({ source }) },
     ],

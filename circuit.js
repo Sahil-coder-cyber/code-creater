@@ -232,7 +232,7 @@
       body: (p) => { const b = bands(p.value); return L(0, 0, 40, 0, LEAD) + R(9, -5, 22, 10, '#e0c79d', { rx: 4 }) + b.map((c, i) => R(12 + i * 4.5 + (i === 3 ? 2 : 0), -5, 2.2, 10, c, { rx: 0 })).join(''); } },
     { type: 'pot', name: 'Potentiometer', desc: 'A knob that gives a variable voltage on its middle pin (wiper). Wire the outside pins to 5V and GND, and the wiper to an analog pin.', pinStyle: 'lead', box: [-12, -24, 32, 22],
       pins: [['left', 0, 20, 'one end'], ['wiper', 10, 20, 'middle: changing voltage'], ['right', 20, 20, 'other end']],
-      body: () => range(0, 2, (i) => L(i * 10, 4, i * 10, 20, LEAD)).join('') + R(-12, -18, 44, 24, '#2b6cb0', { rx: 3 }) + C(10, -6, 10, '#ddd', { stroke: '#888' }) + L(10, -6, 10, -15, '#555', 2) },
+      body: () => range(0, 2, (i) => L(i * 10, 4, i * 10, 20, LEAD)).join('') + R(-12, -18, 44, 24, '#2b6cb0', { rx: 3 }) + C(10, -6, 10, '#ddd', { stroke: '#888' }) + '<g data-sim="knob">' + L(10, -6, 10, -15, '#555', 2) + '</g>' },
     { type: 'capacitor', name: 'Capacitor (ceramic)', desc: 'Stores a tiny bit of charge. Smooths out noise in power lines.', pinStyle: 'lead', box: [-6, -12, 16, 12],
       props: { value: { label: 'Capacitance', options: ['10pF', '100pF', '1nF', '10nF', '100nF', '1µF'], def: '100nF' } },
       pins: [['1', 0, 10], ['2', 10, 10]], body: () => L(0, 10, 2, 0, LEAD) + L(10, 10, 8, 0, LEAD) + `<ellipse cx="5" cy="-3" rx="8" ry="7" fill="#e3a72f"/>` },
@@ -272,15 +272,15 @@
       pins: [['1a', 0, 0], ['2a', 20, 0], ['1b', 0, 30], ['2b', 20, 30]], internal: [['1a', '1b'], ['2a', '2b']],
       body: () => L(0, 0, 0, 30, LEAD) + L(20, 0, 20, 30, LEAD) + R(-3, 3, 26, 24, '#333', { rx: 2 }) + C(10, 15, 7, '#111', { stroke: '#555' }) },
     { type: 'slideswitch', name: 'Slide switch', desc: 'Slide to connect the middle pin to the left or right pin. Good as an on/off switch.', pinStyle: 'lead', box: [-6, -14, 26, 12],
-      pins: [['left', 0, 10], ['common', 10, 10], ['right', 20, 10]], body: () => range(0, 2, (i) => L(i * 10, 2, i * 10, 10, LEAD)).join('') + R(-6, -6, 32, 10, '#999', { rx: 1 }) + R(0, -13, 8, 8, '#333', { rx: 1 }) },
+      pins: [['left', 0, 10], ['common', 10, 10], ['right', 20, 10]], body: () => range(0, 2, (i) => L(i * 10, 2, i * 10, 10, LEAD)).join('') + R(-6, -6, 32, 10, '#999', { rx: 1 }) + '<g data-sim="knob">' + R(0, -13, 8, 8, '#333', { rx: 1 }) + '</g>' },
     { type: 'toggle', name: 'Toggle switch', desc: 'A chunky flip switch. Middle pin connects to one side or the other.', pinStyle: 'lead', box: [-6, -30, 26, 12],
-      pins: [['left', 0, 10], ['common', 10, 10], ['right', 20, 10]], body: () => range(0, 2, (i) => L(i * 10, 2, i * 10, 10, LEAD)).join('') + R(-6, -8, 32, 12, '#c0c4cc', { rx: 2 }) + L(10, -6, 4, -26, '#999', 4) },
+      pins: [['left', 0, 10], ['common', 10, 10], ['right', 20, 10]], body: () => range(0, 2, (i) => L(i * 10, 2, i * 10, 10, LEAD)).join('') + R(-6, -8, 32, 12, '#c0c4cc', { rx: 2 }) + '<g data-sim="knob">' + L(10, -6, 4, -26, '#999', 4) + '</g>' },
     { type: 'tilt', name: 'Tilt switch', desc: 'Connects when it is upright and disconnects when tipped over.', pinStyle: 'lead', box: [-6, -24, 16, 12],
       pins: [['1', 0, 10], ['2', 10, 10]], body: () => L(0, 10, 0, 0, LEAD) + L(10, 10, 10, 0, LEAD) + R(-5, -22, 20, 24, '#c0c4cc', { rx: 8, stroke: '#888' }) },
     module({ type: 'keypad', name: 'Keypad 4×4', desc: '16 buttons in rows and columns. Read it by scanning rows R1–R4 and columns C1–C4.', label: '', color: '#222', w: 110, h: 120, pins: ['R1', 'R2', 'R3', 'R4', 'C1', 'C2', 'C3', 'C4'],
       deco: () => '123A456B789C*0#D'.split('').map((k, i) => R(8 + (i % 4) * 25, 8 + Math.floor(i / 4) * 24, 20, 19, /[A-D]/.test(k) ? '#c62828' : '#eee', { rx: 3 }) + T(18 + (i % 4) * 25, 21 + Math.floor(i / 4) * 24, k, { size: 9, fill: /[A-D]/.test(k) ? '#fff' : '#222' })).join('') }),
     module({ type: 'joystick', name: 'Joystick', desc: 'Two potentiometers (X and Y) plus a push button (SW). Read VRx and VRy on analog pins.', label: 'JOYSTICK', color: '#1a1a1a', w: 70, h: 70, pins: ['GND', '+5V', 'VRx', 'VRy', 'SW'],
-      deco: () => C(35, 33, 18, '#444') + C(35, 33, 11, '#222', { stroke: '#666' }) }),
+      deco: () => C(35, 33, 18, '#444') + '<g data-sim="stick">' + C(35, 33, 11, '#222', { stroke: '#666' }) + '</g>' }),
     module({ type: 'encoder', name: 'Rotary encoder', desc: 'A knob that clicks round forever. CLK and DT tell you which way it turned; SW is a push button.', label: 'ENCODER', color: '#1f5fa8', pins: ['CLK', 'DT', 'SW', '+', 'GND'],
       deco: () => C(30, 28, 12, '#c0c4cc', { stroke: '#777' }) + C(30, 28, 5, '#555') }),
     module({ type: 'touch', name: 'Touch sensor', desc: 'A capacitive pad: SIG goes HIGH when you touch it.', label: 'TOUCH', color: '#b3261e', pins: ['SIG', 'VCC', 'GND'], deco: () => C(30, 30, 10, 'none', { stroke: '#fff', sw: 1.5 }) + C(30, 30, 4, '#fff') }),
@@ -344,7 +344,7 @@
       pins: [['1', 0, 0], ['2', 10, 0]], body: () => L(0, 0, 0, -14, '#e53935', 2) + L(10, 0, 10, -14, '#333', 2) + R(-22, -40, 40, 26, '#ffd60a', { rx: 3, stroke: '#a88f00' }) + C(32, -36, 24, '#222') + C(32, -36, 14, '#ffd60a') + C(32, -36, 4, '#222') },
     { type: 'servo', name: 'Servo motor', desc: 'Turns to an exact angle (0–180°). Brown = GND, red = 5V, orange = signal (a PWM pin).', pinStyle: 'lead', box: [-6, -28, 76, 42],
       pins: [['GND', 0, 40, 'brown wire'], ['V+', 10, 40, 'red wire'], ['SIG', 20, 40, 'orange wire']],
-      body: () => L(0, 40, 0, 18, '#6d4c41', 2) + L(10, 40, 10, 18, '#e53935', 2) + L(20, 40, 20, 18, '#fb8c00', 2) + R(-6, -10, 62, 28, '#1f5fa8', { rx: 3 }) + R(-6, -2, 74, 6, '#1f5fa8', { rx: 2 }) + C(40, 4, 9, '#fff') + R(30, -26, 20, 6, '#fff', { rx: 3 }) + T(14, 8, 'SERVO', { size: 6 }) },
+      body: () => L(0, 40, 0, 18, '#6d4c41', 2) + L(10, 40, 10, 18, '#e53935', 2) + L(20, 40, 20, 18, '#fb8c00', 2) + R(-6, -10, 62, 28, '#1f5fa8', { rx: 3 }) + R(-6, -2, 74, 6, '#1f5fa8', { rx: 2 }) + C(40, 4, 9, '#fff') + T(14, 8, 'SERVO', { size: 6 }) + '<g data-sim="horn"><rect x="37" y="-22" width="6" height="28" rx="3" fill="#fff" stroke="#bbb" stroke-width=".6"/></g>' + C(40, 4, 3.5, '#ddd', { stroke: '#999', sw: 0.6 }) },
     module({ type: 'stepper', name: 'Stepper motor (28BYJ-48)', desc: 'Moves in tiny exact steps. Plug it into a ULN2003 driver board.', label: '', color: '#2a2a2a', w: 80, h: 70, pins: ['A', 'B', 'C', 'D', '+'],
       deco: () => C(40, 32, 26, '#b0b4ba', { stroke: '#888' }) + C(40, 22, 5, '#ffd60a') + T(40, 48, 'STEP', { size: 7, fill: '#333' }) }),
     module({ type: 'uln2003', name: 'Stepper driver (ULN2003)', desc: 'Lets a board drive a stepper motor. IN1–IN4 from pins, motor plugs into the top.', label: 'ULN2003', color: '#1f6f4a', w: 90, h: 70, pins: ['IN1', 'IN2', 'IN3', 'IN4', 'GND', 'VCC'], top: ['A', 'B', 'C', 'D', '+'],
@@ -445,12 +445,13 @@
   const isBoardPin = (state, key) => DEFS[state.parts.find((p) => p.id === key.split('.')[0])?.type]?.isBoard;
 
   // ---------- the editor ----------
-  function create({ root, onChange }) {
+  function create({ root, onChange, onRun, onStop, onSimEnd }) {
     root.innerHTML = `
       <div class="panel-head">
         <span>Circuit <small class="muted circ-count"></small></span>
         <div class="panel-actions">
           <label class="circ-wirecolor">Wire <select class="btn small" data-c="color" aria-label="Wire colour">${Object.keys(WIRE_COLORS).map((c) => `<option value="${c}">${c}</option>`).join('')}</select></label>
+          <button class="btn small primary" data-c="sim" type="button" title="Run the circuit (and the board's code)">▶ Start simulation</button>
           <button class="btn small" data-c="rotate" type="button" title="Rotate the selected part (R)">⟳ Rotate</button>
           <button class="btn small" data-c="delete" type="button" title="Delete the selected part or wire (Delete)">🗑 Delete</button>
           <button class="btn small" data-c="undo" type="button" title="Undo (Ctrl+Z)">↶ Undo</button>
@@ -465,10 +466,11 @@
         </div>
         <div class="circ-stage">
           <svg class="circ-svg" tabindex="0" aria-label="Circuit board">
-            <defs><pattern id="circGrid" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r="0.8" class="circ-dot"/></pattern></defs>
+            <defs><filter id="circGlow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="3"/></filter><pattern id="circGrid" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r="0.8" class="circ-dot"/></pattern></defs>
             <rect class="circ-bg" width="100%" height="100%" fill="url(#circGrid)"/>
-            <g class="circ-world"><g class="circ-parts"></g><g class="circ-wires"></g><g class="circ-hl"></g><g class="circ-temp"></g></g>
+            <g class="circ-world"><g class="circ-parts"></g><g class="circ-sim"></g><g class="circ-wires"></g><g class="circ-hl"></g><g class="circ-temp"></g></g>
           </svg>
+          <div class="circ-warn" hidden></div>
           <div class="circ-tip" hidden></div>
           <div class="circ-info"></div>
         </div>
@@ -476,6 +478,7 @@
     const q = (s) => root.querySelector(s);
     const svg = q('.circ-svg'), world = q('.circ-world'), gParts = q('.circ-parts'), gWires = q('.circ-wires'), gHl = q('.circ-hl'), gTemp = q('.circ-temp');
     const pattern = q('#circGrid'), tip = q('.circ-tip'), info = q('.circ-info'), stage = q('.circ-stage');
+    const gSim = q('.circ-sim'), warnBox = q('.circ-warn'), simBtn = q('[data-c="sim"]');
 
     let state = { parts: [], wires: [] };
     let sel = null; // {kind:'part'|'wire', id}
@@ -486,6 +489,10 @@
     let history = [];
     let fitted = false;
     let wireColor = 'red';
+    let sim = null; // the running simulation (circuitsim.js)
+    let simFrame = 0;
+    let pressed = null; // part held down while simulating
+    let lastWarn = '';
 
     // ----- palette -----
     function renderPalette(filter = '') {
@@ -598,7 +605,25 @@
       const part = state.parts.find((p) => p.id === id);
       return `${DEFS[part?.type]?.name || id} ${pin}`;
     }
+    function renderSimInfo() {
+      const p = sel?.kind === 'part' && state.parts.find((x) => x.id === sel.id);
+      const c = p && sim.controls(p.id);
+      if (!p || !c) {
+        info.innerHTML = '<b>▶ Simulation running</b><span>Click buttons and switches to use them. Click a sensor or knob to change what it senses. Hover a pin to see its voltage. Changing the circuit or the code stops the simulation.</span>';
+        return;
+      }
+      const def = DEFS[p.type];
+      const sliders = c.controls.map((k) => `<label>${esc(k.label)} <input type="range" min="${k.min}" max="${k.max}" step="${k.step || 1}" value="${c.inp[k.k]}" data-k="${k.k}"> <output>${c.inp[k.k]}${esc(k.unit || '')}</output></label>`).join('');
+      const how = c.interact ? (c.interact.hold ? 'Press and hold it with the mouse.' : `Click it to switch (${esc(c.interact.label)}).`) : '';
+      info.innerHTML = `<b>${esc(def.name)} <small class="muted">${esc(p.id)}</small></b>${how ? `<span>${how}</span>` : ''}${sliders ? `<div class="circ-props circ-sliders">${sliders}</div>` : ''}${!how && !sliders ? '<span class="muted">Nothing to change on this part while it runs.</span>' : ''}`;
+      info.querySelectorAll('input[type=range]').forEach((r) => r.addEventListener('input', () => {
+        const k = c.controls.find((x) => x.k === r.dataset.k);
+        sim?.setInput(p.id, r.dataset.k, Number(r.value));
+        r.nextElementSibling.textContent = `${r.value}${k?.unit || ''}`;
+      }));
+    }
     function renderInfo() {
+      if (sim && !wiring) { renderSimInfo(); return; }
       if (wiring) { info.innerHTML = `<b>Connecting from ${esc(partLabel(wiring.from))}</b><span>Click another pin to finish the wire. Esc cancels.</span>`; return; }
       if (sel?.kind === 'part') {
         const p = state.parts.find((x) => x.id === sel.id);
@@ -628,6 +653,7 @@
     // ----- changes -----
     function snapshotJson() { return JSON.stringify(state); }
     function commit(fn) {
+      if (sim) stopSim('■ Simulation stopped: the circuit changed.');
       history.push(snapshotJson());
       if (history.length > 80) history.shift();
       fn();
@@ -637,6 +663,7 @@
     function undo() {
       const prev = history.pop();
       if (!prev) { CC.toast?.('Nothing to undo'); return; }
+      if (sim) stopSim('■ Simulation stopped: the circuit changed.');
       state = JSON.parse(prev);
       sel = null; wiring = null; gTemp.textContent = '';
       render();
@@ -717,6 +744,12 @@
       const wireEl = e.target.closest('[data-wire]');
       if (wireEl && !wiring) { sel = { kind: 'wire', id: wireEl.dataset.wire }; render(); return; }
       const partEl = e.target.closest('[data-part]');
+      if (sim && partEl && !wiring) {
+        const p = state.parts.find((x) => x.id === partEl.dataset.part);
+        const [lx, ly] = rotPt(pt[0] - p.x, pt[1] - p.y, (360 - (p.rot || 0)) % 360);
+        sel = { kind: 'part', id: p.id };
+        if (sim.press(p.id, lx, ly)) { e.preventDefault(); pressed = p.id; render(); return; }
+      }
       if (partEl && !wiring) {
         const p = state.parts.find((x) => x.id === partEl.dataset.part);
         sel = { kind: 'part', id: p.id };
@@ -739,6 +772,7 @@
         const [x, y] = toWorld(e.clientX, e.clientY);
         const nx = snap(gesture.ox + x - gesture.start[0]), ny = snap(gesture.oy + y - gesture.start[1]);
         if (nx !== gesture.part.x || ny !== gesture.part.y) {
+          if (sim) stopSim('■ Simulation stopped: the circuit changed.');
           gesture.moved = true;
           gesture.part.x = nx; gesture.part.y = ny;
           gParts.querySelector(`[data-part="${CSS.escape(gesture.part.id)}"]`)?.setAttribute('transform', `translate(${nx} ${ny}) rotate(${gesture.part.rot || 0})`);
@@ -747,6 +781,7 @@
       } else if (gesture.kind === 'wire' && Math.hypot(e.clientX - gesture.sx, e.clientY - gesture.sy) > 4) gesture.moved = true;
     });
     window.addEventListener('pointerup', (e) => {
+      if (pressed) { sim?.release(pressed); pressed = null; }
       const g = gesture;
       gesture = null;
       if (!g) return;
@@ -773,7 +808,7 @@
       const [id, ...rest] = key.split('.');
       const part = state.parts.find((p) => p.id === id);
       const pdef = DEFS[part?.type]?.pinMap[rest.join('.')];
-      tip.innerHTML = `<b>${esc(partLabel(key))}</b>${pdef?.[3] ? ` <span class="muted">(${esc(pdef[3])})</span>` : ''}<br>${linked.length ? `Connected to: ${linked.slice(0, 8).map((k) => esc(partLabel(k))).join(', ')}${linked.length > 8 ? '…' : ''}` : '<span class="muted">Not connected to another part</span>'}`;
+      tip.innerHTML = `<b>${esc(partLabel(key))}</b>${pdef?.[3] ? ` <span class="muted">(${esc(pdef[3])})</span>` : ''}<br>${linked.length ? `Connected to: ${linked.slice(0, 8).map((k) => esc(partLabel(k))).join(', ')}${linked.length > 8 ? '…' : ''}` : '<span class="muted">Not connected to another part</span>'}${sim ? `<br>⚡ <b>${sim.voltage(key).toFixed(2)} V</b>` : ''}`;
       tip.hidden = false;
       const r = stage.getBoundingClientRect();
       tip.style.left = `${Math.min(e.clientX - r.left + 14, r.width - 240)}px`;
@@ -794,6 +829,7 @@
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
     });
 
+    simBtn.addEventListener('click', () => (sim ? onStop?.() : onRun?.()));
     root.querySelector('[data-c="rotate"]').addEventListener('click', rotateSelected);
     root.querySelector('[data-c="delete"]').addEventListener('click', removeSelected);
     root.querySelector('[data-c="undo"]').addEventListener('click', undo);
@@ -819,7 +855,48 @@
         .map((w, i) => ({ id: typeof w.id === 'string' ? w.id : `w${i + 1}`, a: w.a, b: w.b, color: WIRE_COLORS[w.color] ? w.color : 'red' }));
       return { parts, wires };
     }
+    // ----- simulation -----
+    function simLoop() {
+      if (!sim) return;
+      sim.frame();
+      gSim.innerHTML = sim.overlay();
+      for (const [id, dom] of sim.dom()) {
+        for (const [name, tr] of Object.entries(dom)) gParts.querySelector(`[data-part="${CSS.escape(id)}"] [data-sim="${name}"]`)?.setAttribute('transform', tr || '');
+      }
+      const w = [...new Set(sim.warnings)].slice(0, 4);
+      const key = w.join('|');
+      if (key !== lastWarn) { lastWarn = key; warnBox.hidden = !w.length; warnBox.innerHTML = w.map((m) => `<div>⚠️ ${esc(m)}</div>`).join(''); }
+      simFrame = requestAnimationFrame(simLoop);
+    }
+    function startSim(code, { onSerial, onError, boardId } = {}) {
+      stopSim(null);
+      sim = CC.circuitSim.start({ state: JSON.parse(snapshotJson()), code: code || '', boardId, onSerial: onSerial || (() => {}), onError: onError || (() => {}) });
+      wiring = null; gTemp.textContent = '';
+      stage.classList.add('simulating');
+      simBtn.textContent = '■ Stop simulation';
+      simBtn.classList.replace('primary', 'danger');
+      lastWarn = '';
+      render();
+      simLoop();
+      return sim.target;
+    }
+    function stopSim(reason) {
+      if (!sim) return;
+      sim.stop();
+      sim = null;
+      pressed = null;
+      cancelAnimationFrame(simFrame);
+      gSim.textContent = '';
+      warnBox.hidden = true;
+      stage.classList.remove('simulating');
+      simBtn.textContent = '▶ Start simulation';
+      simBtn.classList.replace('danger', 'primary');
+      render();
+      onSimEnd?.(reason);
+    }
+
     function set(data) {
+      if (sim) stopSim(null);
       state = clean(data);
       sel = null; wiring = null; history = []; gTemp.textContent = '';
       render();
@@ -878,7 +955,11 @@
 
     applyView();
     render();
-    return { get, set, summary, build, refresh, fit, addPart, addWire };
+    return {
+      get, set, summary, build, refresh, fit, addPart, addWire, startSim, stopSim,
+      simRunning: () => !!sim, simReport: () => sim?.report() || null, serialSend: (t) => sim?.serialSend(t),
+      boards: () => state.parts.filter((p) => CC.circuitSim.isProgrammable(p.type)).map((p) => p.id),
+    };
   }
 
   // Short catalogue text for the AI: type, name and pin names of every part.
@@ -890,5 +971,5 @@
     }).join('\n')}`).join('\n');
   }
 
-  CC.circuit = { create, DEFS, CATEGORIES, catalogText, WIRE_COLORS };
+  CC.circuit = { create, DEFS, CATEGORIES, catalogText, WIRE_COLORS, computeNets };
 })();

@@ -14,6 +14,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/javascript/javascript.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/python/python.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/clike/clike.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/xml/xml.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/css/css.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/htmlmixed/htmlmixed.min.js"></script>
@@ -104,6 +105,7 @@
           <select id="language">
             <option value="javascript">JavaScript</option>
             <option value="python">Python</option>
+            <option value="arduino" hidden>Arduino (C++)</option>
           </select>
         </label>
         <button id="runBtn" class="btn primary" type="button">▶ Run</button>
@@ -145,12 +147,16 @@
             </div>
           </div>
           <pre id="output"></pre>
+          <form id="serialForm" class="serial-form" hidden>
+            <input id="serialIn" type="text" placeholder="Type to send to the board (Serial)…" autocomplete="off" aria-label="Send text to the board's serial input" />
+            <button class="btn small" type="submit">Send</button>
+          </form>
         </section>
       </div>
 
       <aside class="side">
         <nav class="side-tabs" aria-label="Side panel">
-          <button class="side-tab" data-side="robot" type="button">🤖 Robot</button>
+          <button class="side-tab" data-side="robot" type="button">🎭 Sprite</button>
           <button class="side-tab" data-side="circuit" type="button">🔌 Circuit &amp; parts</button>
           <button class="side-tab" data-side="ai" type="button">✨ AI helper</button>
           <button class="side-tab" data-side="code" type="button">📝 Code from blocks</button>
@@ -332,6 +338,8 @@
   <script src="robot.js"></script>
   <script src="ai.js"></script>
   <script src="circuit.js"></script>
+  <script src="circuitsim.js"></script>
+  <script src="arduino-blocks.js"></script>
   <script src="hardware.js"></script>
   <script src="studio.js"></script>
   <script src="pages.js"></script>

@@ -213,6 +213,14 @@ select, .btn, input[type="text"], input[type="password"], textarea {
 .cpin:hover { fill: rgba(62, 207, 142, .55); }
 .cwire { cursor: pointer; }
 .cwire-hit { stroke: transparent; stroke-width: 9; fill: none; }
+.circ-warn { position: absolute; top: 8px; left: 8px; right: 8px; z-index: 2; display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, #f59e0b 22%, var(--panel)); border: 1px solid #f59e0b; font-size: 12px; }
+.circ-stage.simulating .circ-svg { box-shadow: inset 0 0 0 2px #3ecf8e; }
+.circ-stage.simulating .cpart { cursor: pointer; }
+.circ-sim { pointer-events: none; }
+.circ-sliders label { min-width: 200px; }
+.circ-sliders input[type=range] { flex: 1; }
+.serial-form { display: flex; gap: 6px; padding: 6px 8px; border-top: 1px solid var(--border); }
+.serial-form input { flex: 1; padding: 5px 9px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font: inherit; }
 .circ-tip { position: absolute; z-index: 3; max-width: 240px; padding: 6px 9px; border-radius: 8px; background: var(--panel); border: 1px solid var(--border); box-shadow: 0 6px 20px rgba(0,0,0,.3); font-size: 12px; pointer-events: none; }
 .circ-info { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; flex-direction: column; gap: 3px; max-height: 40%; overflow-y: auto; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--panel) 92%, transparent); border: 1px solid var(--border); font-size: 12px; }
 .circ-info b { font-size: 13px; }
