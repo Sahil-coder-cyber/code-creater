@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Code Creater</title>
-  <meta name="claude:search" content="A coding playground where you build programs by snapping together drag-and-drop blocks or typing JavaScript and Python, and drive a simulated robot with movement, sensor, light, sound and pen blocks. An AI helper asks what you want to make, writes the code or blocks, and runs them to check they work. Similar to block-based robot coding tools combined with a code editor." />
-  <meta name="description" content="Make programs with blocks or code, drive a robot, and get help from an AI coding buddy." />
+  <meta name="claude:search" content="A coding playground with two studios: Hardware coding, where you drive a simulated robot with drag-and-drop blocks (events, movement, sensors, lights and sound, pen, control and timing) or JavaScript and Python, and App Studio, where an AI builds websites and apps from a description with a live preview. Has Home, Projects and Settings pages. Similar to block-based robot coding tools plus an AI web app builder." />
+  <meta name="description" content="Make robots move with blocks or code, and build websites and apps with an AI helper." />
   <link rel="icon" href="assets/icon.svg" />
 
   <!-- CodeMirror (text code editor) -->
@@ -14,6 +14,9 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/javascript/javascript.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/python/python.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/xml/xml.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/css/css.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/htmlmixed/htmlmixed.min.js"></script>
 
   <!-- Blockly (block coding) + code generators -->
   <script src="https://unpkg.com/blockly@11.2.1/blockly_compressed.js"></script>
@@ -26,149 +29,306 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">
-      <img src="assets/icon.svg" alt="" width="26" height="26" />
+    <button class="brand" type="button" data-page="home">
+      <img src="assets/icon.svg" alt="" width="28" height="28" />
       <span>Code Creater</span>
-    </div>
-
-    <nav class="tabs" aria-label="Editor">
-      <button class="tab active" data-view="blocks" type="button">🧩 Blocks</button>
-      <button class="tab" data-view="code" type="button">⌨️ Code</button>
+    </button>
+    <nav class="nav" aria-label="Main">
+      <button class="nav-btn" type="button" data-page="home">🏠 Home</button>
+      <button class="nav-btn" type="button" data-page="hardware">🤖 Hardware coding</button>
+      <button class="nav-btn" type="button" data-page="apps">💻 App Studio</button>
+      <button class="nav-btn" type="button" data-page="projects">📁 Projects</button>
+      <button class="nav-btn" type="button" data-page="settings">⚙️ Settings</button>
     </nav>
-
-    <div class="controls">
-      <label class="lang">
-        Language
-        <select id="language">
-          <option value="javascript">JavaScript</option>
-          <option value="python">Python</option>
-        </select>
-      </label>
-      <button id="runBtn" class="btn primary" type="button">▶ Run</button>
-      <button id="stopBtn" class="btn danger" type="button" disabled>■ Stop</button>
-    </div>
   </header>
 
-  <main class="main">
-    <div class="left">
-      <!-- BLOCKS VIEW -->
-      <section id="view-blocks" class="view active">
-        <div id="blocklyDiv"></div>
-      </section>
-
-      <!-- CODE VIEW -->
-      <section id="view-code" class="view">
-        <div class="panel-head">
-          <span>Code editor</span>
-          <div class="panel-actions">
-            <select id="exampleSelect" class="btn small" aria-label="Load an example">
-              <option value="">Load example…</option>
-              <option value="square">Robot: draw a square</option>
-              <option value="avoid">Robot: avoid walls</option>
-              <option value="line">Robot: follow the line</option>
-              <option value="hello">Hello world</option>
-              <option value="loop">Loop &amp; math</option>
-              <option value="func">Functions</option>
-            </select>
-            <button id="copyCodeBtn" class="btn small" type="button">Copy</button>
-            <button id="downloadBtn" class="btn small" type="button">Download</button>
-            <button id="clearCodeBtn" class="btn small" type="button">Clear</button>
-          </div>
-        </div>
-        <div id="editorHost"></div>
-      </section>
-
-      <!-- OUTPUT -->
-      <section class="output">
-        <div class="panel-head">
-          <span>Output <small id="status"></small></span>
-          <div class="panel-actions">
-            <button id="askAiBtn" class="btn small accent" type="button" hidden>✨ Ask AI to fix this</button>
-            <button id="clearOutBtn" class="btn small" type="button">Clear</button>
-          </div>
-        </div>
-        <pre id="output"></pre>
-      </section>
-    </div>
-
-    <aside class="side">
-      <nav class="side-tabs" aria-label="Side panel">
-        <button class="side-tab" data-side="ai" type="button">✨ AI helper</button>
-        <button class="side-tab" data-side="robot" type="button">🤖 Robot</button>
-        <button class="side-tab" data-side="code" type="button">📝 Code from blocks</button>
-      </nav>
-
-      <!-- AI HELPER -->
-      <div id="side-ai" class="side-pane">
-        <div class="panel-head">
-          <span>AI coding helper</span>
-          <div class="panel-actions">
-            <button id="aiKeyBtn" class="btn small" type="button" hidden>🔑 Add API key</button>
-            <button id="aiNew" class="btn small" type="button">New chat</button>
-          </div>
-        </div>
-        <div id="aiKeyBox" class="keybox" hidden>
-          <label for="aiKeyInput">Anthropic API key (saved only in this browser, sent only to Anthropic)</label>
-          <div class="row">
-            <input id="aiKeyInput" type="password" autocomplete="off" placeholder="sk-ant-…" />
-            <button id="aiKeySave" class="btn small accent" type="button">Save</button>
-            <button id="aiKeyForget" class="btn small" type="button">Forget</button>
-          </div>
-        </div>
-        <div id="aiMessages" class="messages" aria-live="polite"></div>
-        <div class="chips">
-          <button type="button" class="chip" data-ask="Make my robot follow the black line using blocks.">🛤️ Follow the line</button>
-          <button type="button" class="chip" data-ask="Make my robot drive around without crashing into walls or boxes, using blocks.">🧱 Avoid walls</button>
-          <button type="button" class="chip" data-ask="Make my robot draw a star with the pen.">⭐ Draw a star</button>
-          <button type="button" class="chip" data-ask="Check my program and tell me if it works.">✅ Check my program</button>
-        </div>
-        <form id="aiForm" class="ask">
-          <textarea id="aiInput" rows="2" placeholder="Tell me what you want to make…"></textarea>
-          <button id="aiSend" class="btn accent" type="submit">Send</button>
-          <button id="aiStop" class="btn danger" type="button" hidden>Stop</button>
+  <!-- ================= HOME ================= -->
+  <section id="page-home" class="page scroll-page">
+    <div class="home">
+      <div class="hero">
+        <h1>What do you want to make today?</h1>
+        <p>Program a robot with blocks or real code, or describe an app and let the AI build it with you.</p>
+        <form id="homeAsk" class="home-ask">
+          <select id="homeAskWhere" aria-label="Where">
+            <option value="hardware">🤖 Robot</option>
+            <option value="apps">💻 App / website</option>
+          </select>
+          <input id="homeAskInput" type="text" placeholder="e.g. a robot that dances, or a quiz about animals" aria-label="Your idea" />
+          <button class="btn accent" type="submit">Make it ✨</button>
         </form>
       </div>
 
-      <!-- ROBOT -->
-      <div id="side-robot" class="side-pane">
-        <div class="panel-head">
-          <span>Robot arena</span>
-          <div class="panel-actions">
-            <select id="animSpeed" class="btn small" aria-label="Animation speed">
-              <option value="1">Speed 1×</option>
-              <option value="2">Speed 2×</option>
-              <option value="4">Speed 4×</option>
-              <option value="instant">Instant</option>
-            </select>
-            <button id="resetRobotBtn" class="btn small" type="button">Reset robot</button>
-          </div>
-        </div>
-        <div class="stage-wrap"><canvas id="stage" aria-label="Robot arena"></canvas></div>
-        <dl id="readouts" class="readouts">
-          <div><dt>Distance ahead</dt><dd data-r="dist">–</dd></div>
-          <div><dt>Touching wall</dt><dd data-r="touch">–</dd></div>
-          <div><dt>Line sensors L C R</dt><dd data-r="line">–</dd></div>
-          <div><dt>Position · direction</dt><dd data-r="pos">–</dd></div>
-        </dl>
-        <p class="hint">Use the <b>Movement</b>, <b>Sensors</b>, <b>Lights &amp; Sound</b>, <b>Pen</b> and <b>Timing</b> blocks, or type <code>robot.forward(50)</code> in code. Avoid the orange boxes and try following the black line.</p>
+      <div class="studio-cards">
+        <button class="studio-card hw" type="button" data-page="hardware">
+          <span class="big">🤖</span>
+          <b>Hardware coding</b>
+          <span>Drive a robot with blocks: events, movement, sensors, lights, sound, pen, forever loops… then see the same program as JavaScript or Python.</span>
+        </button>
+        <button class="studio-card app" type="button" data-page="apps">
+          <span class="big">💻</span>
+          <b>App Studio</b>
+          <span>Describe a website, game or app. The AI writes the files, tests them in a live preview and fixes the errors.</span>
+        </button>
       </div>
 
-      <!-- GENERATED CODE -->
-      <div id="side-code" class="side-pane">
-        <div class="panel-head">
-          <span>Generated <b id="genLangLabel">JavaScript</b></span>
-          <div class="panel-actions">
-            <button id="copyGenBtn" class="btn small" type="button">Copy</button>
-            <button id="toCodeBtn" class="btn small accent" type="button">Open in Code editor →</button>
+      <h2>Quick ideas</h2>
+      <div class="ideas">
+        <button class="chip" type="button" data-where="hardware" data-idea="Make my robot follow the black line all the way around, using blocks.">🛤️ Line-following robot</button>
+        <button class="chip" type="button" data-where="hardware" data-idea="Make my robot do a dance with lights, spins and music, using blocks.">💃 Dancing robot</button>
+        <button class="chip" type="button" data-where="hardware" data-idea="Make my robot explore the arena forever without crashing, sending a message every time it turns.">🧭 Explorer robot</button>
+        <button class="chip" type="button" data-where="apps" data-idea="Make a fun quiz game about animals with 5 questions and a score.">❓ Animal quiz</button>
+        <button class="chip" type="button" data-where="apps" data-idea="Make a colourful drawing app where I can pick colours and brush sizes.">🎨 Drawing app</button>
+        <button class="chip" type="button" data-where="apps" data-idea="Make a personal website about me with sections for hobbies and favourite games.">🌐 My website</button>
+      </div>
+
+      <h2>Recent projects</h2>
+      <div id="homeRecent" class="pgrid compact"></div>
+    </div>
+  </section>
+
+  <!-- ================= HARDWARE ================= -->
+  <section id="page-hardware" class="page">
+    <div class="toolbar">
+      <div class="proj-name">
+        <b id="hwName">Project</b>
+        <button id="hwRename" class="btn small ghost" type="button" title="Rename">✏️</button>
+        <button id="hwNew" class="btn small ghost" type="button">+ New</button>
+        <small id="hwSaved" class="muted"></small>
+      </div>
+      <nav class="tabs" aria-label="Editor">
+        <button class="tab active" data-view="blocks" type="button">🧩 Blocks</button>
+        <button class="tab" data-view="code" type="button">⌨️ Code</button>
+      </nav>
+      <div class="controls">
+        <label class="lang">Language
+          <select id="language">
+            <option value="javascript">JavaScript</option>
+            <option value="python">Python</option>
+          </select>
+        </label>
+        <button id="runBtn" class="btn primary" type="button">▶ Run</button>
+        <button id="stopBtn" class="btn danger" type="button" disabled>■ Stop</button>
+      </div>
+    </div>
+
+    <div class="hw-main">
+      <div class="left">
+        <section id="view-blocks" class="view active">
+          <div id="blocklyDiv"></div>
+        </section>
+        <section id="view-code" class="view">
+          <div class="panel-head">
+            <span>Code editor</span>
+            <div class="panel-actions">
+              <select id="exampleSelect" class="btn small" aria-label="Load an example">
+                <option value="">Load example…</option>
+                <option value="square">Robot: draw a square</option>
+                <option value="avoid">Robot: avoid walls</option>
+                <option value="line">Robot: follow the line</option>
+                <option value="dance">Robot: dance</option>
+                <option value="hello">Hello world</option>
+                <option value="loop">Loop &amp; math</option>
+              </select>
+              <button id="copyCodeBtn" class="btn small" type="button">Copy</button>
+              <button id="downloadBtn" class="btn small" type="button">Download</button>
+              <button id="clearCodeBtn" class="btn small" type="button">Clear</button>
+            </div>
+          </div>
+          <div id="editorHost"></div>
+        </section>
+        <section class="output">
+          <div class="panel-head">
+            <span>Output <small id="status"></small></span>
+            <div class="panel-actions">
+              <button id="askAiBtn" class="btn small accent" type="button" hidden>✨ Ask AI to fix this</button>
+              <button id="clearOutBtn" class="btn small" type="button">Clear</button>
+            </div>
+          </div>
+          <pre id="output"></pre>
+        </section>
+      </div>
+
+      <aside class="side">
+        <nav class="side-tabs" aria-label="Side panel">
+          <button class="side-tab" data-side="robot" type="button">🤖 Robot</button>
+          <button class="side-tab" data-side="ai" type="button">✨ AI helper</button>
+          <button class="side-tab" data-side="code" type="button">📝 Code from blocks</button>
+        </nav>
+
+        <div id="side-robot" class="side-pane">
+          <div class="panel-head">
+            <span>Robot arena</span>
+            <div class="panel-actions">
+              <select id="animSpeed" class="btn small" aria-label="Animation speed">
+                <option value="1">Speed 1×</option>
+                <option value="2">Speed 2×</option>
+                <option value="4">Speed 4×</option>
+                <option value="instant">Instant</option>
+              </select>
+              <button id="resetRobotBtn" class="btn small" type="button">Reset robot</button>
+            </div>
+          </div>
+          <div class="robot-scroll">
+            <div class="stage-wrap"><canvas id="stage" aria-label="Robot arena"></canvas></div>
+            <dl id="readouts" class="readouts">
+              <div><dt>Distance ahead</dt><dd data-r="dist">–</dd></div>
+              <div><dt>Touching wall</dt><dd data-r="touch">–</dd></div>
+              <div><dt>Line sensors L C R</dt><dd data-r="line">–</dd></div>
+              <div><dt>Position · direction</dt><dd data-r="pos">–</dd></div>
+            </dl>
+            <h3 class="feed-title">Robot messages</h3>
+            <ul id="robotFeed" class="feed"><li class="muted">Messages from the robot appear here.</li></ul>
           </div>
         </div>
-        <div id="generatedCode"></div>
-      </div>
-    </aside>
-  </main>
 
+        <div id="side-ai" class="side-pane"></div>
+
+        <div id="side-code" class="side-pane">
+          <div class="panel-head">
+            <span>Generated <b id="genLangLabel">JavaScript</b></span>
+            <div class="panel-actions">
+              <button id="copyGenBtn" class="btn small" type="button">Copy</button>
+              <button id="toCodeBtn" class="btn small accent" type="button">Open in Code editor →</button>
+            </div>
+          </div>
+          <div id="generatedCode"></div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ================= APP STUDIO ================= -->
+  <section id="page-apps" class="page">
+    <div class="toolbar">
+      <div class="proj-name">
+        <b id="stName">App</b>
+        <button id="stRename" class="btn small ghost" type="button" title="Rename">✏️</button>
+        <select id="stTemplate" class="btn small" aria-label="New app from a template">
+          <option value="">+ New app…</option>
+          <option value="blank">Blank page</option>
+          <option value="todo">To-do list</option>
+          <option value="game">Catch game</option>
+        </select>
+        <small id="stSaved" class="muted"></small>
+      </div>
+      <div class="controls">
+        <button id="stExport" class="btn small" type="button">⬇ Download as one HTML file</button>
+        <button id="stFull" class="btn small" type="button">⤢ Full view</button>
+      </div>
+    </div>
+
+    <div class="st-main">
+      <div id="stChat" class="st-chat"></div>
+
+      <div class="st-code">
+        <div id="stFiles" class="file-tabs"></div>
+        <div id="stEditor"></div>
+      </div>
+
+      <div class="st-preview">
+        <div class="panel-head">
+          <span>Live preview</span>
+          <div class="panel-actions">
+            <label class="check"><input id="stAuto" type="checkbox" /> Auto refresh</label>
+            <button id="stDevice" class="btn small" type="button">📱 Phone</button>
+            <button id="stRefresh" class="btn small accent" type="button">↻ Refresh</button>
+          </div>
+        </div>
+        <div id="stPreviewBox" class="preview-box">
+          <iframe id="stFrame" title="App preview" sandbox="allow-scripts allow-forms"></iframe>
+        </div>
+        <div class="panel-head">
+          <span>Console <small id="stConsoleCount" class="err-count"></small></span>
+          <div class="panel-actions">
+            <button id="stFixBtn" class="btn small accent" type="button" hidden>✨ Ask AI to fix</button>
+            <button id="stClearConsole" class="btn small" type="button">Clear</button>
+          </div>
+        </div>
+        <div id="stConsole" class="console"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= PROJECTS ================= -->
+  <section id="page-projects" class="page scroll-page">
+    <div class="wrap">
+      <div class="page-head">
+        <h1>Projects</h1>
+        <div class="panel-actions">
+          <button id="projNewHw" class="btn accent" type="button">+ Robot project</button>
+          <button id="projNewApp" class="btn accent" type="button">+ App project</button>
+        </div>
+      </div>
+      <div class="filters">
+        <button class="proj-filter tab" data-filter="all" type="button">All</button>
+        <button class="proj-filter tab" data-filter="hardware" type="button">🤖 Hardware</button>
+        <button class="proj-filter tab" data-filter="app" type="button">💻 Apps</button>
+        <span class="spacer"></span>
+        <button id="projExport" class="btn small" type="button">⬇ Export all</button>
+        <button id="projImport" class="btn small" type="button">⬆ Import</button>
+      </div>
+      <div id="projGrid" class="pgrid"></div>
+      <p class="muted small-note">Projects are saved in this browser. Export them to keep a backup or move them to another computer.</p>
+    </div>
+  </section>
+
+  <!-- ================= SETTINGS ================= -->
+  <section id="page-settings" class="page scroll-page">
+    <div class="wrap narrow">
+      <h1>Settings</h1>
+
+      <div class="set-group">
+        <h2>Appearance</h2>
+        <label class="set-row"><span>Theme</span>
+          <select id="setTheme"><option value="dark">Dark</option><option value="light">Light</option></select></label>
+        <label class="set-row"><span>Code text size</span>
+          <select id="setFont"><option value="12">Small</option><option value="14">Medium</option><option value="16">Large</option><option value="19">Extra large</option></select></label>
+        <label class="set-row"><span>Block size</span>
+          <select id="setBlocks"><option value="0.6">Small</option><option value="0.75">Medium</option><option value="0.95">Large</option><option value="1.15">Extra large</option></select></label>
+      </div>
+
+      <div class="set-group">
+        <h2>Robot</h2>
+        <label class="set-row"><span>Animation speed</span>
+          <select id="setAnim"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option><option value="instant">Instant</option></select></label>
+        <label class="set-row"><span>Sounds</span><input id="setSounds" type="checkbox" /></label>
+        <label class="set-row"><span>Robot sends short messages (bumps, done…)</span><input id="setRobotMsgs" type="checkbox" /></label>
+      </div>
+
+      <div class="set-group">
+        <h2>AI helper</h2>
+        <label class="set-row"><span>How the AI talks</span>
+          <select id="setAiStyle"><option value="simple">Simple (great for beginners)</option><option value="detailed">Detailed (for coders)</option></select></label>
+        <p id="aiKeyClaude" class="muted">On claude.ai the AI helper uses your Claude account. Nothing to set up.</p>
+        <div id="aiKeyRow" class="set-key">
+          <label for="aiKeyInput">Anthropic API key, used for the AI helper on this website. It is saved only in this browser and sent only to Anthropic. Get one at console.anthropic.com.</label>
+          <div class="row">
+            <input id="aiKeyInput" type="password" autocomplete="off" placeholder="sk-ant-…" />
+            <button id="aiKeySave" class="btn accent" type="button">Save key</button>
+            <button id="aiKeyForget" class="btn" type="button">Remove</button>
+          </div>
+          <small id="aiKeyState" class="muted"></small>
+        </div>
+      </div>
+
+      <div class="set-group">
+        <h2>Your data</h2>
+        <div class="row">
+          <button id="setExport" class="btn" type="button">⬇ Export all projects</button>
+          <button id="setImport" class="btn" type="button">⬆ Import projects</button>
+          <button id="setReset" class="btn danger" type="button">Erase everything</button>
+        </div>
+      </div>
+
+      <p class="muted small-note">Code Creater · blocks by Blockly, editor by CodeMirror, Python by Pyodide.</p>
+    </div>
+  </section>
+
+  <script src="core.js"></script>
   <script src="robot.js"></script>
-  <script src="app.js"></script>
   <script src="ai.js"></script>
+  <script src="hardware.js"></script>
+  <script src="studio.js"></script>
+  <script src="pages.js"></script>
 </body>
 </html>

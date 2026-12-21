@@ -2,19 +2,24 @@
 
 # Code Creater
 
-A browser app where you can **build programs with blocks**, **write real code**, **drive a robot**, and get help from an **AI coding helper**.
+A browser app for making things with code: **drive a robot** with blocks or real code, and **build websites and apps with an AI**.
 
-## Features
+## Pages
 
-- **🧩 Blocks**: drag-and-drop block coding (Blockly). Robot categories (**Movement, Sensors, Lights & Sound, Pen, Timing**) plus Logic, Loops, Math, Text, Lists, Variables and Functions.
-- **Blocks → code**: the side panel shows your blocks as **JavaScript** or **Python** as you build. **Open in Code editor →** carries the code over so you can keep writing by hand.
-- **⌨️ Code**: a syntax-highlighted editor with examples, Copy and Download.
-- **🤖 Robot arena**: a simulated robot with a black line to follow, boxes to avoid, a pen to draw with, a light, a buzzer, and live sensor readouts. The same commands work in blocks, JavaScript (`robot.turnLeft(90)`) and Python (`robot.turn_left(90)`).
-- **✨ AI helper**: asks what you want to make, builds it as blocks or code, **runs it to check it works**, and explains it. When a run fails, **Ask AI to fix this** sends the error straight to it.
-  - On the claude.ai version it uses Claude directly.
-  - Anywhere else, each person adds their own Anthropic API key (🔑 button). The key stays in their browser and is sent only to Anthropic.
-- **▶ Run**: JavaScript runs in a Web Worker. Python runs in the browser through Pyodide (the first run downloads it). Runaway loops are stopped after 10 s, and robot programs after 5 minutes of animation.
-- Your blocks and code are saved in the browser automatically.
+- **🏠 Home**: type an idea ("a robot that dances", "a quiz about animals") and it opens the right studio with the AI already working on it. Also quick ideas and recent projects.
+- **🤖 Hardware coding**: block coding (Blockly) for a simulated robot.
+  - Robot block categories: **Events** (*when ▶ Run is clicked*, *when robot bumps*), **Movement**, **Sensors**, **Lights & Sound**, **Pen**, **Control & Timing** (*forever*, *repeat until*, *wait until*, *timer*, *stop*…), plus Logic, Loops, Math, Text, Lists, Variables and Functions.
+  - Blocks become **JavaScript** or **Python** as you build, and **Open in Code editor →** lets you keep going by hand.
+  - The robot sends short messages to a **message feed** (bumps, *send message* blocks, "All done!").
+  - An **AI helper** builds blocks or code, runs them to check they work, and fixes errors.
+- **💻 App Studio**: a small AI app builder. Describe an app, and the AI writes `index.html`, `style.css` and `script.js`, tests them in the **live preview** (it reads the console errors and the page's text) and fixes what's broken. Edit the files yourself too, switch to a phone-sized preview, or download the app as one HTML file.
+- **📁 Projects**: every robot and app project, with open, rename, duplicate, delete, export and import.
+- **⚙️ Settings**: theme, text and block size, robot speed, sounds and messages, how the AI talks, and the AI key.
+
+## The AI helper
+
+- On the claude.ai version it uses Claude directly.
+- Anywhere else, each person adds their own Anthropic API key in Settings. The key stays in their browser and is sent only to Anthropic.
 
 ## Run it
 
@@ -26,9 +31,12 @@ npx serve .
 
 ## Files
 
-- `index.html`: page layout and CDN libraries (Blockly 11.2.1, CodeMirror 5.65.16, Pyodide 0.26.4)
-- `styles.css`: dark theme and layout
-- `robot.js`: robot world, simulator, robot blocks and the animated stage
-- `app.js`: block workspace, code generation, editor, and the code runners
-- `ai.js`: the AI helper chat and the tools it uses (read, write, build blocks, run)
+- `index.html`: all five pages and the CDN libraries (Blockly 11.2.1, CodeMirror 5.65.16, Pyodide 0.26.4)
+- `styles.css`: dark and light themes, layout
+- `core.js`: settings, saved projects, page switching, dialogs, downloads
+- `robot.js`: robot world, simulator, robot blocks and the animated arena
+- `ai.js`: the shared AI chat (Claude on claude.ai, or the visitor's API key elsewhere)
+- `hardware.js`: Hardware coding page (blocks, editor, code runners, robot AI tools)
+- `studio.js`: App Studio page (files, live preview, app-builder AI tools)
+- `pages.js`: Home, Projects and Settings pages
 - `media/`: Blockly's icons and sounds, kept locally so they load anywhere
