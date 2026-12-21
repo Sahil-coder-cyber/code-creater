@@ -209,7 +209,7 @@ select, .btn, input[type="text"], input[type="password"], textarea {
 .ask textarea { flex: 1; resize: none; font-size: 16px; border-radius: 10px; }
 
 /* ---------- App Studio ---------- */
-.st-main { flex: 1; min-height: 0; display: grid; grid-template-columns: 340px minmax(0, 1fr); }
+.st-main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 #page-apps.show-code .st-main { grid-template-columns: 340px minmax(0, 1fr) minmax(0, 1fr); }
 .st-chat { border-right: 1px solid var(--border); }
 .st-code { display: none; flex-direction: column; min-height: 0; border-right: 1px solid var(--border); }
@@ -249,7 +249,7 @@ select, .btn, input[type="text"], input[type="password"], textarea {
 
 /* ---------- Smaller screens ---------- */
 @media (max-width: 1200px) {
-  .st-main { grid-template-columns: 300px minmax(0, 1fr); }
+  .st-main { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   #page-apps.show-code .st-main { grid-template-columns: 300px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
   #page-apps.show-code .st-chat { grid-row: span 2; }
   .st-code { border-right: 0; border-bottom: 1px solid var(--border); }
