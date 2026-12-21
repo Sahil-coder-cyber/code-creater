@@ -279,7 +279,7 @@
     if (oldBuffers) data.buffers = { ...data.buffers, ...oldBuffers };
     const oldLang = CC.store.get('cc.lang', null);
     if (LANGS[oldLang]) data.lang = oldLang;
-    return CC.projects.create('hardware', 'My first robot', data).id;
+    return CC.projects.create('hardware', 'My first hardware project', data).id;
   }
 
   $('hwRename').addEventListener('click', async () => {

@@ -5,7 +5,7 @@
   const $ = CC.$;
 
   const TYPES = {
-    hardware: { icon: '🤖', label: 'Hardware', open: (id) => { CC.hw.openProject(id); CC.router.go('hardware'); } },
+    hardware: { icon: '🔌', label: 'Hardware', open: (id) => { CC.hw.openProject(id); CC.router.go('hardware'); } },
     app: { icon: '💻', label: 'App', open: (id) => { CC.studio.openProject(id); CC.router.go('apps'); } },
   };
 

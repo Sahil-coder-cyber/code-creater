@@ -7,7 +7,7 @@ A browser app for making things with code: **drive a robot** with blocks or real
 ## Pages
 
 - **🏠 Home**: type an idea ("a robot that dances", "a quiz about animals") and it opens the right studio with the AI already working on it. Also quick ideas and recent projects.
-- **🤖 Hardware coding**: block coding (Blockly) for a simulated robot.
+- **🔌 Hardware coding**: block coding (Blockly) for a simulated robot.
   - Robot block categories: **Events** (*when ▶ Run is clicked*, *when robot bumps*), **Movement**, **Sensors**, **Lights & Sound**, **Pen**, **Control & Timing** (*forever*, *repeat until*, *wait until*, *timer*, *stop*…), plus Logic, Loops, Math, Text, Lists, Variables and Functions.
   - Blocks become **JavaScript** or **Python** as you build, and **Open in Code editor →** lets you keep going by hand.
   - The robot sends short messages to a **message feed** (bumps, *send message* blocks, "All done!").
