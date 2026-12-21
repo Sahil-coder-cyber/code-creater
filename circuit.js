@@ -608,14 +608,22 @@
     function renderSimInfo() {
       const p = sel?.kind === 'part' && state.parts.find((x) => x.id === sel.id);
       const c = p && sim.controls(p.id);
-      if (!p || !c) {
+      if (!p || !c || (!c.controls.length && !c.interact && !c.actions)) {
         info.innerHTML = '<b>▶ Simulation running</b><span>Click buttons and switches to use them. Click a sensor or knob to change what it senses. Hover a pin to see its voltage. Changing the circuit or the code stops the simulation.</span>';
         return;
       }
       const def = DEFS[p.type];
-      const sliders = c.controls.map((k) => `<label>${esc(k.label)} <input type="range" min="${k.min}" max="${k.max}" step="${k.step || 1}" value="${c.inp[k.k]}" data-k="${k.k}"> <output>${c.inp[k.k]}${esc(k.unit || '')}</output></label>`).join('');
+      const checks = c.controls.filter((k) => k.type === 'check').map((k) => `<label><input type="checkbox" data-chk="${k.k}"${c.inp[k.k] ? ' checked' : ''}> ${esc(k.label)}</label>`).join('');
+      const acts = (c.actions || []).map((a, i) => (a.input ? `<span class="circ-act"><input type="text" data-ai="${i}" placeholder="${esc(a.input)}"> <button class="btn small" type="button" data-act="${i}">${esc(a.label)}</button></span>` : `<button class="btn small" type="button" data-act="${i}">${esc(a.label)}</button>`)).join('');
+      const sliders = c.controls.filter((k) => k.type !== 'check').map((k) => `<label>${esc(k.label)} <input type="range" min="${k.min}" max="${k.max}" step="${k.step || 1}" value="${c.inp[k.k]}" data-k="${k.k}"> <output>${c.inp[k.k]}${esc(k.unit || '')}</output></label>`).join('');
       const how = c.interact ? (c.interact.hold ? 'Press and hold it with the mouse.' : `Click it to switch (${esc(c.interact.label)}).`) : '';
-      info.innerHTML = `<b>${esc(def.name)} <small class="muted">${esc(p.id)}</small></b>${how ? `<span>${how}</span>` : ''}${sliders ? `<div class="circ-props circ-sliders">${sliders}</div>` : ''}${!how && !sliders ? '<span class="muted">Nothing to change on this part while it runs.</span>' : ''}`;
+      info.innerHTML = `<b>${esc(def.name)} <small class="muted">${esc(p.id)}</small></b>${how ? `<span>${how}</span>` : ''}${sliders || checks ? `<div class="circ-props circ-sliders">${sliders}${checks}</div>` : ''}${acts ? `<div class="circ-props">${acts}</div>` : ''}${!how && !sliders && !checks && !acts ? '<span class="muted">Nothing to change on this part while it runs.</span>' : ''}`;
+      info.querySelectorAll('[data-chk]').forEach((el) => el.addEventListener('change', () => sim?.setInput(p.id, el.dataset.chk, el.checked)));
+      info.querySelectorAll('[data-act]').forEach((el) => el.addEventListener('click', () => {
+        const i = Number(el.dataset.act), box = info.querySelector(`[data-ai="${i}"]`);
+        sim?.runAction(p.id, i, box ? box.value : '');
+        if (box) box.value = '';
+      }));
       info.querySelectorAll('input[type=range]').forEach((r) => r.addEventListener('input', () => {
         const k = c.controls.find((x) => x.k === r.dataset.k);
         sim?.setInput(p.id, r.dataset.k, Number(r.value));
@@ -868,9 +876,9 @@
       if (key !== lastWarn) { lastWarn = key; warnBox.hidden = !w.length; warnBox.innerHTML = w.map((m) => `<div>⚠️ ${esc(m)}</div>`).join(''); }
       simFrame = requestAnimationFrame(simLoop);
     }
-    function startSim(code, { onSerial, onError, boardId } = {}) {
+    function startSim(code, { onSerial, onError, boardId, lang } = {}) {
       stopSim(null);
-      sim = CC.circuitSim.start({ state: JSON.parse(snapshotJson()), code: code || '', boardId, onSerial: onSerial || (() => {}), onError: onError || (() => {}) });
+      sim = CC.circuitSim.start({ state: JSON.parse(snapshotJson()), code: code || '', boardId, lang, onSerial: onSerial || (() => {}), onError: onError || (() => {}) });
       wiring = null; gTemp.textContent = '';
       stage.classList.add('simulating');
       simBtn.textContent = '■ Stop simulation';
@@ -957,7 +965,7 @@
     render();
     return {
       get, set, summary, build, refresh, fit, addPart, addWire, startSim, stopSim,
-      simRunning: () => !!sim, simReport: () => sim?.report() || null, serialSend: (t) => sim?.serialSend(t),
+      simRunning: () => !!sim, simAction: (id, i, v) => sim?.runAction(id, i, v), simInput: (id, k, v) => sim?.setInput(id, k, v), simReport: () => sim?.report() || null, serialSend: (t) => sim?.serialSend(t),
       boards: () => state.parts.filter((p) => CC.circuitSim.isProgrammable(p.type)).map((p) => p.id),
     };
   }

@@ -16,11 +16,11 @@
   // ---------- boards ----------
   const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
   const BOARDS = {
-    uno: { vl: 5, adc: 1023, builtin: 13, led: [240, 50], pwm: [3, 5, 6, 9, 10, 11], num: (n) => (n >= 14 && n <= 19 ? `A${n - 14}` : `D${n}`) },
-    nano: { vl: 5, adc: 1023, builtin: 13, pwm: [3, 5, 6, 9, 10, 11], num: (n) => (n === 0 ? 'RX0' : n === 1 ? 'TX1' : n >= 14 && n <= 21 ? `A${n - 14}` : `D${n}`) },
-    mega: { vl: 5, adc: 1023, builtin: 13, pwm: [...range(2, 13), 44, 45, 46], num: (n) => (n >= 54 && n <= 69 ? `A${n - 54}` : `D${n}`) },
-    esp32: { vl: 3.3, adc: 4095, builtin: 2, num: (n) => ({ 1: 'TX', 3: 'RX', 36: 'VP', 39: 'VN' }[n] || `D${n}`), analog: (k) => ({ A0: 'VP', A3: 'VN', A4: 'D32', A5: 'D33', A6: 'D34', A7: 'D35' }[k]) },
-    pico: { vl: 3.3, adc: 1023, builtin: 25, led: [24, 26], num: (n) => `GP${n}`, analog: (k) => ({ A0: 'GP26', A1: 'GP27', A2: 'GP28' }[k]) },
+    uno: { serial: ['D0', 'D1'], vl: 5, adc: 1023, builtin: 13, led: [240, 50], pwm: [3, 5, 6, 9, 10, 11], num: (n) => (n >= 14 && n <= 19 ? `A${n - 14}` : `D${n}`) },
+    nano: { serial: ['RX0', 'TX1'], vl: 5, adc: 1023, builtin: 13, pwm: [3, 5, 6, 9, 10, 11], num: (n) => (n === 0 ? 'RX0' : n === 1 ? 'TX1' : n >= 14 && n <= 21 ? `A${n - 14}` : `D${n}`) },
+    mega: { serial: ['D0', 'D1'], vl: 5, adc: 1023, builtin: 13, pwm: [...range(2, 13), 44, 45, 46], num: (n) => (n >= 54 && n <= 69 ? `A${n - 54}` : `D${n}`) },
+    esp32: { serial: ['RX', 'TX'], vl: 3.3, adc: 4095, builtin: 2, num: (n) => ({ 1: 'TX', 3: 'RX', 36: 'VP', 39: 'VN' }[n] || `D${n}`), analog: (k) => ({ A0: 'VP', A3: 'VN', A4: 'D32', A5: 'D33', A6: 'D34', A7: 'D35' }[k]) },
+    pico: { vl: 3.3, adc: 65535, builtin: 25, led: [24, 26], num: (n) => `GP${n}`, analog: (k) => ({ A0: 'GP26', A1: 'GP27', A2: 'GP28' }[k]) },
     microbit: { vl: 3.3, adc: 1023, num: (n) => `P${n}`, analog: (k) => ({ A0: 'P0', A1: 'P1', A2: 'P2' }[k]) },
     rpi: { vl: 3.3, adc: 0, num: (n) => `GPIO${n}` },
   };
@@ -220,7 +220,39 @@
       },
     },
   };
+  const capVal = (v) => { const m = String(v).match(/^([\d.]+)\s*(pF|nF|µF|uF|mF)/); return m ? parseFloat(m[1]) * { pF: 1e-12, nF: 1e-9, 'µF': 1e-6, uF: 1e-6, mF: 1e-3 }[m[2]] : 1e-7; };
+  const capSim = (a, b) => ({
+    timed: true,
+    stamp(c) { c.src(a, b, c.st.vc || 0, Math.max(1e-4, c.dt() / capVal(c.props.value))); },
+    advance(c) { c.st.vc = c.dv(a, b); },
+    visual(c) { const v = c.st.vc || 0; c.vis.tag = Math.abs(v) > 0.05 ? `${v.toFixed(2)} V` : ''; if (a === '+' && v < -1) c.warn(`${c.id}: the electrolytic capacitor is connected backwards (the − leg should be at the lower voltage). A real one could burst!`); },
+  });
+  SIM.capacitor = capSim('1', '2');
+  SIM.ecap = capSim('+', '-');
+  const sayAs = (what) => (v, h) => h.say(`📱 ${what}: ${v}`);
+  SIM.hc05 = {
+    stamp: (c) => c.g('VCC', 'GND', 1 / 600),
+    visual(c) { const on = c.dv('VCC', 'GND') > 3; c.vis.tag = on ? 'discoverable' : ''; },
+    actions: [{ label: 'Send from phone', input: 'Message from your phone…', run: (v, h, id) => h.feed(id, v) }],
+  };
+  SIM.esp01 = {
+    controls: [{ k: 'wifi', type: 'check', label: 'Wi-Fi network “HomeNet” is in range', def: true }],
+    stamp(c) { c.g('3V3', 'GND', 1 / 100); if (c.dv('3V3', 'GND') > 3.7) c.st.burnt = true; },
+    visual(c) { if (c.st.burnt) c.warn(`${c.id}: the ESP-01 only takes 3.3V and was given ${c.dv('3V3', 'GND').toFixed(1)}V. It is burnt out!`); c.vis.tag = c.st.burnt ? 'burnt' : c.dv('3V3', 'GND') > 2.7 ? (c.st.joined ? 'online' : 'on') : ''; },
+  };
+  SIM.rfid = {
+    stamp(c) { c.g('3.3V', 'GND', 1 / 200); if (c.dv('3.3V', 'GND') > 3.7) c.st.burnt = true; },
+    visual(c) { if (c.st.burnt) c.warn(`${c.id}: the RC522 only takes 3.3V and was given more. It is burnt out!`); c.vis.tag = c.st.card ? '💳 card on reader' : ''; },
+    actions: [
+      { label: 'Tap card A', run: (v, h, id) => { const st = h.st(id); st.card = [0x4a, 0x3b, 0x2c, 0x1d]; st.fresh = true; } },
+      { label: 'Tap card B', run: (v, h, id) => { const st = h.st(id); st.card = [0xde, 0xad, 0xbe, 0xef]; st.fresh = true; } },
+      { label: 'Remove card', run: (v, h, id) => { const st = h.st(id); st.card = null; st.fresh = false; } },
+    ],
+  };
   for (const t of Object.keys(BOARDS)) SIM[t] = { board: true };
+  SIM.esp32 = { board: true, controls: [{ k: 'wifi', type: 'check', label: 'Wi-Fi network “HomeNet” is in range', def: true }],
+    actions: [{ label: 'Send from phone (Bluetooth)', input: 'Message from your phone…', run: (v, h, id) => h.feed(id, v) }] };
+  SIM.uno.actions = SIM.nano.actions = SIM.mega.actions = null;
 
   // ---------- drawing what the simulation shows (on top of the parts) ----------
   function mix(hex, t, to = [34, 34, 34]) {
@@ -271,7 +303,7 @@
 
   // ---------- Arduino code → JavaScript ----------
   const TYPES = '(?:unsigned\\s+long\\s+long|unsigned\\s+long|unsigned\\s+int|unsigned\\s+char|unsigned|long\\s+long|signed\\s+char|int|long|short|float|double|bool|boolean|byte|char|word|String|size_t|uint8_t|uint16_t|uint32_t|uint64_t|int8_t|int16_t|int32_t|int64_t|auto)';
-  const LIBS = ['Servo', 'LiquidCrystal_I2C', 'LiquidCrystal', 'Adafruit_NeoPixel', 'DHT'];
+  const LIBS = ['Servo', 'LiquidCrystal_I2C', 'LiquidCrystal', 'Adafruit_NeoPixel', 'DHT', 'SoftwareSerial', 'BluetoothSerial', 'HTTPClient', 'MFRC522'];
 
   function matchClose(s, i, open, close) { // index of the bracket matching s[i]
     let depth = 0;
@@ -298,6 +330,7 @@
       s += ch; i++;
     }
     s = s.replace(/\r/g, '');
+    s = s.replace(/\bMFRC522::MIFARE_Key\s+(\w+)\s*;/g, 'let $1 = { keyByte: new Array(6).fill(255) };').replace(/\b(\w+)::(\w+)/g, '$1.$2');
     // 2. Preprocessor lines.
     s = s.replace(/^[ \t]*#[ \t]*define[ \t]+(\w+)[ \t]+(.+)$/gm, 'const $1 = $2;').replace(/^[ \t]*#.*$/gm, '');
     s = s.replace(/\bsizeof\s*\(\s*(\w+)\s*\)\s*\/\s*sizeof\s*\(\s*\1\s*\[\s*0\s*\]\s*\)/g, '$1.length').replace(/\bsizeof\s*\(\s*(\w+)\s*\)/g, '$1.length');
@@ -563,16 +596,26 @@ void loop() {
 }
 ` },
   };
+  EXAMPLES.interrupt = { label: "Button interrupt", lang: "cpp", code: "// The button on pin 2 (to GND) calls a function the moment it is pressed,\n// even while loop() is busy waiting.\nvolatile int presses = 0;\n\nvoid onPress() {\n  presses++;\n}\n\nvoid setup() {\n  Serial.begin(9600);\n  pinMode(2, INPUT_PULLUP);\n  attachInterrupt(digitalPinToInterrupt(2), onPress, FALLING);\n}\n\nvoid loop() {\n  Serial.print(\"Presses so far: \");\n  Serial.println(presses);\n  delay(1000);   // presses are still counted during this wait\n}\n" };
+  EXAMPLES.bluetooth = { label: "Bluetooth (HC-05)", lang: "cpp", code: "// HC-05: TXD → pin 10, RXD → pin 11. Select it while the simulation runs\n// and use \"Send from phone\": send 1 to turn the LED on, 0 to turn it off.\n#include <SoftwareSerial.h>\n\nSoftwareSerial bt(10, 11);   // RX, TX\n\nvoid setup() {\n  pinMode(13, OUTPUT);\n  Serial.begin(9600);\n  bt.begin(9600);\n  bt.println(\"Hello from the Arduino!\");\n}\n\nvoid loop() {\n  if (bt.available()) {\n    char c = bt.read();\n    Serial.print(\"Phone says: \");\n    Serial.println(c);\n    if (c == '1') digitalWrite(13, HIGH);\n    if (c == '0') digitalWrite(13, LOW);\n  }\n}\n" };
+  EXAMPLES.rfid = { label: "RFID card reader", lang: "cpp", code: "// RC522 on 3.3V. While running, select the reader and tap a card.\n#include <SPI.h>\n#include <MFRC522.h>\n\nMFRC522 rfid(10, 9);\n\nvoid setup() {\n  Serial.begin(9600);\n  SPI.begin();\n  rfid.PCD_Init();\n  pinMode(13, OUTPUT);\n  Serial.println(\"Tap a card…\");\n}\n\nvoid loop() {\n  if (!rfid.PICC_IsNewCardPresent()) return;\n  if (!rfid.PICC_ReadCardSerial()) return;\n\n  Serial.print(\"Card UID:\");\n  for (byte i = 0; i < rfid.uid.size; i++) {\n    Serial.print(rfid.uid.uidByte[i] < 0x10 ? \" 0\" : \" \");\n    Serial.print(rfid.uid.uidByte[i], HEX);\n  }\n  Serial.println();\n\n  // Only card A (4A 3B 2C 1D) opens the door (the LED).\n  if (rfid.uid.uidByte[0] == 0x4A) {\n    Serial.println(\"Access granted\");\n    digitalWrite(13, HIGH);\n    delay(1500);\n    digitalWrite(13, LOW);\n  } else {\n    Serial.println(\"Access denied\");\n  }\n  rfid.PICC_HaltA();\n}\n" };
+  EXAMPLES.wifi = { label: "Wi-Fi (ESP32)", lang: "cpp", code: "// ESP32: connect to Wi-Fi and fetch a web page.\n// Untick \"Wi-Fi network in range\" on the board to see it fail.\n#include <WiFi.h>\n#include <HTTPClient.h>\n\nvoid setup() {\n  Serial.begin(115200);\n  WiFi.begin(\"HomeNet\", \"password\");\n  Serial.print(\"Connecting\");\n  while (WiFi.status() != WL_CONNECTED) {\n    delay(500);\n    Serial.print(\".\");\n    if (millis() > 6000) {\n      Serial.println(\" failed!\");\n      return;\n    }\n  }\n  Serial.println();\n  Serial.print(\"Connected, IP: \");\n  Serial.println(WiFi.localIP());\n\n  HTTPClient http;\n  http.begin(\"http://example.com/api\");\n  int code = http.GET();\n  Serial.print(\"HTTP code: \");\n  Serial.println(code);\n  Serial.println(http.getString());\n  http.end();\n}\n\nvoid loop() {\n}\n" };
+  EXAMPLES.pi_blink = { label: "Raspberry Pi: blink (RPi.GPIO)", lang: "python", code: "# Raspberry Pi: LED (with a resistor) on GPIO17.\nimport RPi.GPIO as GPIO\nimport time\n\nGPIO.setmode(GPIO.BCM)\nGPIO.setup(17, GPIO.OUT)\n\nfor i in range(100):\n    GPIO.output(17, GPIO.HIGH)\n    print(\"on\")\n    time.sleep(0.5)\n    GPIO.output(17, GPIO.LOW)\n    print(\"off\")\n    time.sleep(0.5)\n" };
+  EXAMPLES.pi_button = { label: "Raspberry Pi: button + LED (gpiozero)", lang: "python", code: "# Button (GPIO2 → button → GND) and LED (GPIO17).\nfrom gpiozero import LED, Button\nfrom signal import pause\n\nled = LED(17)\nbutton = Button(2)\n\nbutton.when_pressed = led.on\nbutton.when_released = led.off\nprint(\"Press the button!\")\npause()\n" };
+  EXAMPLES.pico_blink = { label: "Pico / ESP32: blink (MicroPython)", lang: "python", code: "# MicroPython: LED (with a resistor) on GP15 (Pico) or D15 (ESP32).\nfrom machine import Pin\nimport time\n\nled = Pin(15, Pin.OUT)\n\nwhile True:\n    led.toggle()\n    print(\"LED is\", led.value())\n    time.sleep(0.5)\n" };
+  EXAMPLES.pico_fade = { label: "Pico: fade an LED (PWM)", lang: "python", code: "# Fade an LED on GP15 with PWM.\nfrom machine import Pin, PWM\nimport time\n\npwm = PWM(Pin(15))\npwm.freq(1000)\n\nwhile True:\n    for duty in range(0, 65536, 2048):\n        pwm.duty_u16(duty)\n        time.sleep(0.03)\n    for duty in range(65535, -1, -2048):\n        pwm.duty_u16(duty)\n        time.sleep(0.03)\n" };
   const defaultCode = () => EXAMPLES.blink.code;
 
   // ---------- running a circuit ----------
-  function start({ state, code, boardId, onSerial, onError }) {
+  function start({ state, code, boardId, lang, onSerial, onError }) {
     const { DEFS, computeNets } = CC.circuit;
     const netOf = computeNets(state);
     const partById = new Map(state.parts.map((p) => [p.id, p]));
     const typeOfKey = (k) => partById.get(k.split('.')[0])?.type;
     const t0 = performance.now();
-    const now = () => performance.now() - t0;
+    let skew = 0; // microseconds that delayMicroseconds() "waited" without really waiting
+    const now = () => performance.now() - t0 + skew / 1000;
+    let curDt = 0.016;
 
     const rts = state.parts.filter((p) => DEFS[p.type]).map((p) => {
       const def = DEFS[p.type], sim = SIM[p.type] || {};
@@ -622,6 +665,7 @@ void loop() {
         I: (k) => dcur.get(`${id}:${k}`) || 0,
         floating: (pin) => !(netOf.get(`${id}.${pin}`) || []).some((k) => !k.startsWith(`${id}.`) && !DEFS[typeOfKey(k)]?.isBoard),
         time: () => now() / 1000,
+        dt: () => curDt,
         warn: (m) => warnings.push(m),
         toneOn(pin) { for (const [b, bp] of boardPinsAt(`${id}.${pin}`)) { const t = b.io.tone[bp]; if (t && t.until > now()) return t.f; } return 0; },
         servoAngle(pin) { for (const [b, bp] of boardPinsAt(`${id}.${pin}`)) if (b.io.servo[bp] != null) return b.io.servo[bp]; return null; },
@@ -643,6 +687,7 @@ void loop() {
         if (!r.def.pinMap[pin]) continue;
         if (m === 'out') c.src(pin, g0, (r.io.tone[pin]?.until > now() ? 0.5 : r.io.level[pin] || 0) * cfg.vl, 25, `${r.part.id} pin ${pin}`, true);
         else if (m === 'pullup') c.src(pin, g0, cfg.vl, 35000);
+        else if (m === 'pulldown') c.src(pin, g0, 0, 35000);
       }
     }
 
@@ -756,6 +801,7 @@ void loop() {
       const g = target.def.pins.find((p) => isGnd(p[0]))?.[0];
       return volt(nodeOf(`${target.part.id}.${pin}`)) - (g ? volt(nodeOf(`${target.part.id}.${g}`)) : 0);
     }
+    const isFloating = (pin) => (netOf.get(`${target.part.id}.${pin}`) || []).every((k) => k.startsWith(`${target.part.id}.`) || DEFS[typeOfKey(k)]?.isBoard);
     const partOnPin = (pin, type, ppin) => {
       for (const k of netOf.get(`${target.part.id}.${pin}`) || []) { const r = rtById.get(k.split('.')[0]); if (r?.part.type === type && (!ppin || k.endsWith(`.${ppin}`))) return r; }
       return null;
@@ -773,13 +819,79 @@ void loop() {
       if (!running) throw STOP;
       if (++tickCount % 400 === 0) { await sleep(0); if (!running) throw STOP; }
     }
+    const irqs = [];
+    const level = (pin) => (io.mode[pin] === 'out' ? ((io.level[pin] || 0) >= 0.5 ? 1 : 0) : readV(pin) > cfg.vl / 2 ? 1 : 0);
+    function checkIrqs() {
+      for (const q of irqs) {
+        const now1 = level(q.pin), was = q.last;
+        q.last = now1;
+        const fire = q.mode === 1 ? now1 !== was : q.mode === 3 ? now1 > was : q.mode === 2 ? now1 < was : q.mode === 0 ? now1 === 0 && was !== 0 : false;
+        if (!fire) continue;
+        try { const r = q.fn(); if (r?.catch) r.catch((e) => { if (e !== STOP) onError(`Interrupt handler failed: ${e?.message || e}`); }); } catch (e) { onError(`Interrupt handler failed: ${e?.message || e}`); }
+      }
+    }
+    // ----- wireless modules and other devices wired to the board -----
+    const host = {
+      say: (t) => onSerial(t, true, 'info'),
+      feed: (id, text) => { const r = rtById.get(id); if (r) (r.st.inbuf = r.st.inbuf || []).push(...String(text)); },
+      st: (id) => rtById.get(id)?.st || {},
+    };
+    const findSerialDevice = (rx, tx) => partOnPin(rx, 'hc05', 'TXD') || partOnPin(tx, 'hc05', 'RXD') || partOnPin(rx, 'esp01', 'TX') || partOnPin(tx, 'esp01', 'RX') || null;
+    const devPowered = (d) => (d.part.type === 'esp01' ? ctxs.get(d).dv('3V3', 'GND') > 2.7 && !d.st.burnt : ctxs.get(d).dv('VCC', 'GND') > 3);
+    function deliver(dev, text) {
+      if (!dev) return;
+      if (!devPowered(dev)) return;
+      if (dev.part.type === 'hc05') { host.say(`📱 Phone received: ${String(text).replace(/[\r\n]+$/, '')}`); return; }
+      if (dev.part.type === 'esp01') atCommand(dev, String(text));
+    }
+    function atCommand(dev, text) {
+      const st = dev.st;
+      st.inbuf = st.inbuf || [];
+      const reply = (...lines) => { for (const l of lines) st.inbuf.push(...`${l}\r\n`); };
+      if (st.sendLeft > 0) {
+        st.sendLeft -= text.length;
+        if (st.sendLeft <= 0) { st.sendLeft = 0; reply('Recv bytes', '', 'SEND OK', '+IPD,67:HTTP/1.1 200 OK', 'Content-Type: text/plain', '', 'Hello from the simulated server!', 'CLOSED'); }
+        return;
+      }
+      st.line = (st.line || '') + text;
+      let i;
+      while ((i = st.line.indexOf('\n')) >= 0) {
+        const cmd = st.line.slice(0, i).replace(/\r/g, '').trim();
+        st.line = st.line.slice(i + 1);
+        if (!cmd) continue;
+        reply(cmd); // ESP-01 echoes commands by default
+        if (cmd === 'AT') reply('OK');
+        else if (cmd === 'ATE0') reply('OK');
+        else if (cmd === 'AT+RST') { st.joined = false; reply('OK', '', 'ready'); }
+        else if (cmd === 'AT+GMR') reply('AT version:1.7.4.0', 'OK');
+        else if (/^AT\+CWMODE/.test(cmd) || /^AT\+CIPMUX/.test(cmd) || /^AT\+CIPMODE/.test(cmd)) reply('OK');
+        else if (/^AT\+CWLAP/.test(cmd)) reply('+CWLAP:(3,"HomeNet",-52,"aa:bb:cc:dd:ee:ff",1)', 'OK');
+        else if (/^AT\+CWJAP/.test(cmd)) { if (dev.inp.wifi) { st.joined = true; reply('WIFI CONNECTED', 'WIFI GOT IP', '', 'OK'); } else reply('+CWJAP:3', '', 'FAIL'); }
+        else if (/^AT\+CIFSR/.test(cmd)) reply('+CIFSR:STAIP,"192.168.1.57"', 'OK');
+        else if (/^AT\+CIPSTART/.test(cmd)) { if (st.joined) reply('CONNECT', '', 'OK'); else reply('ERROR'); }
+        else if (/^AT\+CIPSEND=(\d+)/.test(cmd)) { st.sendLeft = +cmd.match(/=(\d+)/)[1]; reply('OK', '>'); }
+        else if (/^AT\+CIPCLOSE/.test(cmd)) reply('CLOSED', '', 'OK');
+        else reply('ERROR');
+      }
+    }
+    const hwDev = cfg?.serial ? findSerialDevice(cfg.serial[0], cfg.serial[1]) : null;
+    const drainHw = () => { if (hwDev?.st.inbuf?.length) serialIn.push(...hwDev.st.inbuf.splice(0)); };
+    const bufReader = (get) => ({
+      available: () => get().length,
+      read: () => (get().length ? get().shift() : -1),
+      peek: () => (get().length ? get()[0] : -1),
+      readString: () => get().splice(0).join(''),
+      readStringUntil: (ch) => { const b = get(); const i = b.indexOf(ch); return b.splice(0, i < 0 ? b.length : i + 1).join('').replace(ch, ''); },
+      parseInt: () => parseInt(get().splice(0).join(''), 10) || 0,
+      parseFloat: () => parseFloat(get().splice(0).join('')) || 0,
+    });
     const api = target && {
-      HIGH: 1, LOW: 0, INPUT: 0, OUTPUT: 1, INPUT_PULLUP: 2, LED_BUILTIN: cfg.builtin ?? 13, MSBFIRST: 1, LSBFIRST: 0,
+      HIGH: 1, LOW: 0, INPUT: 0, OUTPUT: 1, INPUT_PULLUP: 2, INPUT_PULLDOWN: 3, LED_BUILTIN: cfg.builtin ?? 13, MSBFIRST: 1, LSBFIRST: 0,
       DEC: 10, HEX: 16, BIN: 2, OCT: 8, PI: Math.PI, TWO_PI: Math.PI * 2, HALF_PI: Math.PI / 2, CHANGE: 1, RISING: 3, FALLING: 2,
       NEO_GRB: 0, NEO_RGB: 0, NEO_KHZ800: 0, DHT11: 11, DHT22: 22, true: true, false: false,
       ...Object.fromEntries(range(0, 15).map((i) => [`A${i}`, `A${i}`])),
       __tick,
-      pinMode(p, m) { const pin = pinName(p); io.mode[pin] = m === 1 ? 'out' : m === 2 ? 'pullup' : 'in'; if (m === 1) io.level[pin] = io.level[pin] || 0; dirty = true; },
+      pinMode(p, m) { const pin = pinName(p); io.mode[pin] = m === 1 ? 'out' : m === 2 ? 'pullup' : m === 3 ? 'pulldown' : 'in'; if (m === 1) io.level[pin] = io.level[pin] || 0; dirty = true; },
       digitalWrite(p, v) {
         const pin = pinName(p), old = io.mode[pin] === 'out' ? io.level[pin] || 0 : 0;
         if (io.mode[pin] !== 'out') {
@@ -792,7 +904,12 @@ void loop() {
         const lv = v ? 1 : 0;
         if (lv !== old || io.pwm[pin]) { io.level[pin] = lv; io.pwm[pin] = false; dirty = true; onWrite(pin, lv, old); }
       },
-      digitalRead(p) { const pin = pinName(p); if (io.mode[pin] === 'out') return (io.level[pin] || 0) >= 0.5 ? 1 : 0; return readV(pin) > cfg.vl / 2 ? 1 : 0; },
+      digitalRead(p) {
+        const pin = pinName(p);
+        if (io.mode[pin] === 'out') return (io.level[pin] || 0) >= 0.5 ? 1 : 0;
+        if ((io.mode[pin] || 'in') === 'in' && isFloating(pin)) hint(`Pin ${shown(p)} isn't connected to anything, so it "floats": a real board would read random HIGH and LOW. Connect it to a button, sensor, or use INPUT_PULLUP.`);
+        return readV(pin) > cfg.vl / 2 ? 1 : 0;
+      },
       analogRead(p) {
         let pin = typeof p === 'number' && p < 16 && cfg.vl === 5 ? `A${p}` : p;
         pin = pinName(pin);
@@ -811,7 +928,7 @@ void loop() {
       tone(p, f, d) { const pin = pinName(p); io.mode[pin] = 'out'; io.tone[pin] = { f: Number(f) || 440, until: d ? now() + Number(d) : Infinity }; dirty = true; },
       noTone(p) { delete io.tone[pinName(p)]; dirty = true; },
       async delay(ms) { if (!running) throw STOP; await sleep(Math.max(0, Number(ms) || 0)); if (!running) throw STOP; },
-      delayMicroseconds() {},
+      delayMicroseconds(us) { skew += Math.max(0, Number(us) || 0); },
       millis: () => Math.floor(now()),
       micros: () => Math.floor(now() * 1000),
       pulseIn(p) {
@@ -820,7 +937,9 @@ void loop() {
         if (!us) return 0;
         const c = ctxs.get(us);
         if (dirty) solve();
-        return c.dv('VCC', 'GND') > 4 ? Math.round(us.inp.dist * 58.3) : 0;
+        const dur = c.dv('VCC', 'GND') > 4 ? Math.round(us.inp.dist * 58.3) : 0;
+        skew += dur;
+        return dur;
       },
       shiftOut(d, c, order, val) {
         for (let i = 0; i < 8; i++) {
@@ -828,7 +947,9 @@ void loop() {
           api.digitalWrite(d, bit); api.digitalWrite(c, 1); api.digitalWrite(c, 0);
         }
       },
-      attachInterrupt() { hint('attachInterrupt() isn\'t simulated: check the pin with digitalRead() in loop() instead.'); },
+      attachInterrupt(p, fn, mode) { const pin = pinName(p); irqs.push({ pin, fn, mode, last: level(pin) }); if (io.mode[pin] === undefined) io.mode[pin] = 'in'; },
+      detachInterrupt(p) { const pin = pinName(p); const i = irqs.findIndex((q) => q.pin === pin); if (i >= 0) irqs.splice(i, 1); },
+      interrupts() {}, noInterrupts() {},
       digitalPinToInterrupt: (p) => p,
       map: (x, a, b, c, d) => Math.trunc(((x - a) * (d - c)) / (b - a) + c),
       constrain: (x, a, b) => Math.min(Math.max(x, a), b),
@@ -841,17 +962,17 @@ void loop() {
       F: (s) => s,
       Serial: {
         begin() {}, end() {}, flush() {},
-        print: (x, f) => onSerial(fmt(x, f), false),
-        println: (x = '', f) => onSerial(fmt(x, f), true),
-        write: (x) => onSerial(typeof x === 'number' ? String.fromCharCode(x) : String(x), false),
-        available: () => serialIn.length,
-        read: () => (serialIn.length ? serialIn.shift() : -1),
-        peek: () => (serialIn.length ? serialIn[0] : -1),
-        readString: () => serialIn.splice(0).join(''),
-        readStringUntil: (ch) => { const i = serialIn.indexOf(ch); return serialIn.splice(0, i < 0 ? serialIn.length : i + 1).join('').replace(ch, ''); },
-        parseInt: () => { const s = serialIn.splice(0).join(''); return parseInt(s, 10) || 0; },
-        parseFloat: () => { const s = serialIn.splice(0).join(''); return parseFloat(s) || 0; },
-        valueOf: () => 1,
+        print: (x, f) => { const t = fmt(x, f); onSerial(t, false); deliver(hwDev, t); },
+        println: (x = '', f) => { const t = fmt(x, f); onSerial(t, true); deliver(hwDev, `${t}\r\n`); },
+        write: (x) => { const t = typeof x === 'number' ? String.fromCharCode(x) : String(x); onSerial(t, false); deliver(hwDev, t); },
+        available: () => { drainHw(); return serialIn.length; },
+        read: () => { drainHw(); return serialIn.length ? serialIn.shift() : -1; },
+        peek: () => { drainHw(); return serialIn.length ? serialIn[0] : -1; },
+        readString: () => { drainHw(); return serialIn.splice(0).join(''); },
+        readStringUntil: (ch) => { drainHw(); const i = serialIn.indexOf(ch); return serialIn.splice(0, i < 0 ? serialIn.length : i + 1).join('').replace(ch, ''); },
+        parseInt: () => { drainHw(); const s = serialIn.splice(0).join(''); return parseInt(s, 10) || 0; },
+        parseFloat: () => { drainHw(); const s = serialIn.splice(0).join(''); return parseFloat(s) || 0; },
+        setTimeout() {}, valueOf: () => 1,
       },
       Wire: { begin() {}, beginTransmission() {}, endTransmission() { return 0; }, write() {}, requestFrom() { return 0; }, read() { return 0; }, available() { return 0; } },
       console: { log: (...a) => onSerial(a.join(' '), true), error: (...a) => onSerial(a.join(' '), true), warn: (...a) => onSerial(a.join(' '), true) },
@@ -864,6 +985,56 @@ void loop() {
         detach() { if (this.pin != null) delete io.servo[this.pin]; this.pin = null; }
       },
       LiquidCrystal: null, LiquidCrystal_I2C: null, Adafruit_NeoPixel: null, DHT: null,
+      String: (x) => (x == null ? '' : globalThis.String(x)),
+      SPI: { begin() {}, end() {}, beginTransaction() {}, endTransaction() {}, transfer: (x) => x, setClockDivider() {}, setBitOrder() {}, setDataMode() {} },
+      ESP: { restart() { hint('ESP.restart() isn\'t simulated: press Stop and Start instead.'); } },
+      WL_CONNECTED: 3, WL_DISCONNECTED: 6, WL_NO_SSID_AVAIL: 1, WIFI_STA: 1, WIFI_AP: 2,
+      WiFi: {
+        begin() { target.st.wifiStart = now(); },
+        mode() {}, disconnect() { target.st.wifiStart = null; }, setAutoReconnect() {},
+        isConnected() { return api.WiFi.status() === 3; },
+        status() { if (target.st.wifiStart == null) return 255; if (now() - target.st.wifiStart < 1500) return 6; return target.inp.wifi ? 3 : 1; },
+        localIP: () => '192.168.1.42', RSSI: () => -55, SSID: () => 'HomeNet', macAddress: () => 'AA:BB:CC:DD:EE:FF',
+      },
+      HTTPClient: class {
+        begin(url) { this.url = String(url); }
+        GET() { this.body = JSON.stringify({ url: this.url, temp: 21.5, message: 'Hello from the simulated internet!' }); return api.WiFi.status() === 3 ? 200 : -1; }
+        POST() { return this.GET(); }
+        getString() { return this.body || ''; }
+        getSize() { return (this.body || '').length; }
+        addHeader() {} end() {}
+      },
+      SoftwareSerial: class {
+        constructor(rx, tx) { this.rx = pinName(rx); this.tx = pinName(tx); io.mode[this.tx] = 'out'; io.level[this.tx] = 1; io.mode[this.rx] = io.mode[this.rx] || 'in'; Object.assign(this, bufReader(() => this.dev?.st.inbuf || (this.dev ? (this.dev.st.inbuf = []) : []))); }
+        begin() { this.dev = findSerialDevice(this.rx, this.tx); if (!this.dev) hint(`SoftwareSerial on pins ${this.rx} and ${this.tx} isn't wired to a Bluetooth or Wi-Fi module (module TX → ${this.rx}, module RX ← ${this.tx}).`); dirty = true; }
+        listen() { return true; } isListening() { return true; } end() {} flush() {} overflow() { return false; }
+        print(x, f) { deliver(this.dev, fmt(x, f)); return 1; }
+        println(x = '', f) { deliver(this.dev, `${fmt(x, f)}\r\n`); return 1; }
+        write(x) { deliver(this.dev, typeof x === 'number' ? String.fromCharCode(x) : String(x)); return 1; }
+      },
+      BluetoothSerial: class {
+        constructor() { Object.assign(this, bufReader(() => target.st.inbuf || (target.st.inbuf = []))); }
+        begin(name) { this.on = true; host.say(`📶 Bluetooth "${name || 'ESP32'}" is visible to phones.`); }
+        hasClient() { return true; } connected() { return true; } end() {} flush() {} disconnect() {}
+        print(x, f) { host.say(`📱 Phone received: ${fmt(x, f)}`); return 1; }
+        println(x = '', f) { host.say(`📱 Phone received: ${fmt(x, f)}`); return 1; }
+        write(x) { host.say(`📱 Phone received: ${typeof x === 'number' ? String.fromCharCode(x) : x}`); return 1; }
+      },
+      MFRC522: class {
+        constructor() { this.part = firstOf('rfid'); this.uid = { size: 0, uidByte: new Array(10).fill(0), sak: 0 }; }
+        PCD_Init() { dirty = true; }
+        get on() { return !!this.part && ctxs.get(this.part).dv('3.3V', 'GND') > 2.7 && !this.part.st.burnt; }
+        PCD_DumpVersionToSerial() { onSerial(this.on ? 'Firmware Version: 0x92 = v2.0' : 'WARNING: Communication failure, is the MFRC522 properly connected?', true); }
+        PCD_PerformSelfTest() { return this.on; }
+        PICC_IsNewCardPresent() { return this.on && !!this.part.st.card && !!this.part.st.fresh; }
+        PICC_ReadCardSerial() { if (!this.on || !this.part.st.card) return false; const b = this.part.st.card; this.uid.size = b.length; b.forEach((v, i) => { this.uid.uidByte[i] = v; }); this.uid.sak = 8; return true; }
+        PICC_HaltA() { if (this.part) this.part.st.fresh = false; return 0; }
+        PCD_StopCrypto1() {}
+        PICC_GetType() { return 4; }
+        PICC_GetTypeName() { return 'MIFARE 1KB'; }
+        PCD_AntennaOn() {} PCD_AntennaOff() {} PCD_SoftPowerDown() {} PCD_Reset() {}
+        static PICC_TYPE_MIFARE_MINI = 1; static PICC_TYPE_MIFARE_1K = 4; static PICC_TYPE_MIFARE_4K = 5; static PICC_TYPE_MIFARE_UL = 3;
+      },
     };
     if (api) {
       class LCD {
@@ -923,7 +1094,38 @@ void loop() {
 
     async function runProgram() {
       if (!target) { if (code.trim()) onSerial('(No microcontroller in the circuit, so the code isn\'t running. The electricity still is!)', true, 'info'); return; }
-      if (target.part.type === 'rpi') { onSerial('(The Raspberry Pi runs Linux, not Arduino code: its pins are just powered here.)', true, 'info'); return; }
+      if (target.part.type === 'rpi' || lang === 'python') {
+        if (!CC.circuitPy) { onError('The Python runner did not load.'); return; }
+        const t = target.part.type;
+        const pinOf = (n, boardMode) => {
+          if (typeof n === 'string' && target.def.pinMap[n]) return n;
+          if (t === 'rpi' && boardMode) { const p = target.def.pins.find((q) => q[3] === `physical pin ${n}`); return p ? p[0] : `GPIO${n}`; }
+          return cfg.num(Math.trunc(Number(n)));
+        };
+        const byPin = (pin, type, pp) => partOnPin(pin, type, pp);
+        const bridge = {
+          running: () => running, say: (t2) => onSerial(String(t2), true), error: (m) => onError(String(m)),
+          board: t, vl: cfg.vl, pin: pinOf,
+          mode: (pin, m) => api.pinMode(pin, m), write: (pin, v) => api.digitalWrite(pin, v ? 1 : 0), read: (pin) => api.digitalRead(pin),
+          adc: (pin) => clamp(readV(pin) / cfg.vl, 0, 1),
+          pwm(pin, freq, duty) {
+            io.mode[pin] = 'out'; dirty = true;
+            const sv = byPin(pin, 'servo', 'SIG');
+            if (sv) { const ms = duty * 1000 / (freq || 50); io.servo[pin] = clamp((ms - 0.544) / (2.4 - 0.544) * 180, 0, 180); return; }
+            if (duty > 0 && freq >= 20 && (byPin(pin, 'buzzer', '+') || byPin(pin, 'speaker', '+'))) { io.tone[pin] = { f: freq, until: Infinity }; return; }
+            delete io.tone[pin];
+            const old = io.level[pin] || 0;
+            io.level[pin] = clamp(duty, 0, 1); io.pwm[pin] = duty > 0 && duty < 1; onWrite(pin, io.level[pin], old);
+          },
+          servoAngle: (pin, a) => { io.mode[pin] = 'out'; io.servo[pin] = clamp(a, 0, 180); dirty = true; },
+          irq: (pin, mode, fn) => api.attachInterrupt(pin, fn, mode),
+          distance: () => (firstOf('ultrasonic')?.inp.dist ?? 400) / 100,
+          neopixel: (pin, n) => { const px = new api.Adafruit_NeoPixel(n, pin); px.pin = pin; px.begin(); return px; },
+          ms: () => Math.floor(now()), us: () => Math.floor(now() * 1000),
+        };
+        await CC.circuitPy.run({ code, bridge, onSerial, onError, isRunning: () => running });
+        return;
+      }
       let fn;
       try { fn = new AsyncFunction('__api', `with (__api) {\n${transpile(code)}\n;return { setup: typeof setup === 'function' ? setup : null, loop: typeof loop === 'function' ? loop : null };\n}`); }
       catch (e) { onError(`Your code has a mistake the simulator can't read: ${e.message}`); return; }
@@ -946,7 +1148,10 @@ void loop() {
       const t = performance.now(), dt = Math.min(0.1, (t - lastT) / 1000);
       lastT = t;
       if (boards.some((b) => Object.values(b.io.tone).some((x) => x.until <= now()))) { for (const b of boards) for (const [k, x] of Object.entries(b.io.tone)) if (x.until <= now()) delete b.io.tone[k]; dirty = true; }
+      curDt = clamp(dt, 0.002, 0.05);
       if (dirty || timed) solve();
+      if (timed) for (const r of rts) if (r.sim.advance) r.sim.advance(ctxs.get(r));
+      if (target && irqs.length) checkIrqs();
       for (const r of rts) {
         if (r.vis.speed) r.vis.ang = ((r.vis.ang || 0) + r.vis.speed * dt * 900) % 360;
         r.sim.animate?.(ctxs.get(r), dt);
@@ -985,7 +1190,8 @@ void loop() {
         const ref = g ? volt(nodeOf(`${boards[0].part.id}.${g}`)) : Math.min(0, ...V);
         return volt(nodeOf(key)) - ref;
       },
-      controls(id) { const r = rtById.get(id); return r ? { controls: r.sim.controls || [], interact: r.sim.interact || null, inp: r.inp } : null; },
+      controls(id) { const r = rtById.get(id); return r ? { controls: r.sim.controls || [], interact: r.sim.interact || null, actions: r.sim.actions || null, inp: r.inp } : null; },
+      runAction(id, i, value) { const r = rtById.get(id); const a = r?.sim.actions?.[i]; if (a) { a.run(value, host, id); dirty = true; } },
       setInput(id, k, v) { const r = rtById.get(id); if (r) { r.inp[k] = v; dirty = true; } },
       press(id, lx, ly) {
         const r = rtById.get(id), it = r?.sim.interact;
@@ -1016,6 +1222,7 @@ void loop() {
           else if (['dcmotor', 'gearmotor', 'vibration'].includes(t)) d = Math.abs(v.speed) > 0.05 ? `spinning ${v.speed > 0 ? 'forwards' : 'backwards'} at ${Math.round(Math.abs(v.speed) * 100)}%` : 'stopped';
           else if (t === 'servo') d = v.on ? `at ${Math.round(r.st.angle ?? 90)}°` : 'no power';
           else if (t === 'buzzer' || t === 'speaker') d = v.sound ? `sounding ${Math.round(v.sound)} Hz` : 'silent';
+          else if (t === 'capacitor' || t === 'ecap') d = `charged to ${(r.st.vc || 0).toFixed(2)} V`;
           else if (t === 'relay') d = v.on ? 'on (COM–NO joined)' : 'off (COM–NC joined)';
           else if (t === 'lcd16x2' || t === 'lcdi2c') d = v.on ? `shows "${(v.lcd?.lines || ['', '']).map((l) => l.trimEnd()).join(' / ')}"` : 'no power';
           else if (t === 'neopixel') d = v.on ? `colours ${JSON.stringify(v.pixels || [])}` : 'no power';

@@ -19,6 +19,7 @@
     javascript: { label: 'JavaScript', mode: 'javascript', ext: 'js', generator: () => javascript.javascriptGenerator },
     python:     { label: 'Python',     mode: 'python',     ext: 'py', generator: () => python.pythonGenerator },
     arduino:    { label: 'Arduino (C++)', mode: 'text/x-c++src', ext: 'ino', generator: null },
+    pycircuit:  { label: 'Python (Pi / Pico)', mode: 'python', ext: 'py', generator: null },
   };
 
   const EXAMPLES = {
@@ -55,16 +56,18 @@
     }] },
   };
 
+  // New projects start empty: no blocks, no code, no parts.
+  const EMPTY_BLOCKS = () => ({ blocks: { languageVersion: 0, blocks: [] } });
   const newProjectData = () => ({
-    mode: 'sprite', lang: 'javascript', view: 'blocks', blocks: STARTER_BLOCKS, circuitBlocks: CC.arduinoBlocks.STARTER,
-    buffers: { javascript: EXAMPLES.javascript.square, python: EXAMPLES.python.square, arduino: CC.circuitSim.defaultCode() },
+    mode: 'sprite', lang: 'javascript', view: 'blocks', blocks: EMPTY_BLOCKS(), circuitBlocks: EMPTY_BLOCKS(),
+    buffers: { javascript: '', python: '', arduino: '', pycircuit: '' },
   });
   const modeOfSide = (side) => (side === 'robot' ? 'sprite' : side === 'circuit' ? 'circuit' : null);
 
   // ---------- state ----------
   const state = {
     projectId: null, view: 'blocks', side: CC.store.get('cc.side', 'robot'), lang: 'javascript', loading: false,
-    mode: null, spriteLang: 'javascript', blocksByMode: { sprite: null, circuit: null }, buffers: { javascript: '', python: '', arduino: '' },
+    mode: null, spriteLang: 'javascript', circuitLang: 'arduino', blocksByMode: { sprite: null, circuit: null }, buffers: { javascript: '', python: '', arduino: '', pycircuit: '' },
   };
   if (!['ai', 'robot', 'code', 'circuit'].includes(state.side)) state.side = 'robot';
 
@@ -204,7 +207,7 @@
   // Like Blockly's workspaceToCode, but event handlers ("when robot bumps") come first so they are
   // set up before the main program runs.
   function generateCode(lang = state.lang) {
-    if (lang === 'arduino') {
+    if (lang === 'arduino' || lang === 'pycircuit') {
       try { return CC.arduinoBlocks.generate(workspace); } catch (err) { return `// Could not generate code: ${err.message}`; }
     }
     const gen = LANGS[lang].generator();
@@ -239,8 +242,23 @@
 
   // ---------- projects ----------
   let saveTimer = null;
+  // Nothing is created until there is something to keep: the first real change makes a project.
+  function hasContent() {
+    const has = (ws) => (ws?.blocks?.blocks || []).length > 0;
+    const cur = Blockly.serialization.workspaces.save(workspace);
+    const other = state.mode === 'circuit' ? state.blocksByMode.sprite : state.blocksByMode.circuit;
+    return has(cur) || has(other) || Object.values(state.buffers).some((b) => String(b || '').trim()) || circuit.get().parts.length > 0;
+  }
+  function ensureProject() {
+    if (state.projectId || state.loading || !hasContent()) return;
+    state.projectId = CC.projects.create('hardware', 'My project', newProjectData()).id;
+    CC.store.set('cc.hw.current', state.projectId);
+    $('hwName').textContent = 'My project';
+  }
   function scheduleSave() {
-    if (state.loading || !state.projectId) return;
+    if (state.loading) return;
+    ensureProject();
+    if (!state.projectId) return;
     clearTimeout(saveTimer);
     $('hwSaved').textContent = 'Saving…';
     saveTimer = setTimeout(saveNow, 500);
@@ -250,7 +268,7 @@
     if (!state.projectId) return;
     const cur = Blockly.serialization.workspaces.save(workspace);
     const ok = CC.projects.save(state.projectId, {
-      mode: state.mode, lang: state.spriteLang, view: state.view, buffers: state.buffers,
+      mode: state.mode, lang: state.spriteLang, circuitLang: state.circuitLang, view: state.view, buffers: state.buffers,
       blocks: state.mode === 'circuit' ? state.blocksByMode.sprite : cur,
       circuitBlocks: state.mode === 'circuit' ? cur : state.blocksByMode.circuit,
       circuit: circuit.get(),
@@ -266,9 +284,10 @@
     const data = { ...newProjectData(), ...(CC.projects.get(id) || {}) };
     state.loading = true;
     state.projectId = id;
-    state.buffers = { javascript: '', python: '', arduino: CC.circuitSim.defaultCode(), ...data.buffers };
-    state.blocksByMode = { sprite: data.blocks || STARTER_BLOCKS, circuit: data.circuitBlocks || CC.arduinoBlocks.STARTER };
+    state.buffers = { javascript: '', python: '', arduino: '', pycircuit: '', ...data.buffers };
+    state.blocksByMode = { sprite: data.blocks || EMPTY_BLOCKS(), circuit: data.circuitBlocks || EMPTY_BLOCKS() };
     state.spriteLang = data.lang === 'python' ? 'python' : 'javascript';
+    state.circuitLang = data.circuitLang === 'pycircuit' ? 'pycircuit' : 'arduino';
     state.mode = null;
     setMode(modeOfSide(state.side) || (data.mode === 'circuit' ? 'circuit' : 'sprite'), true);
     setView(data.view === 'code' ? 'code' : 'blocks');
@@ -282,23 +301,33 @@
     return true;
   }
 
-  // Move what earlier versions saved (one workspace, no projects) into a first project.
+  // Reopen the project that was open last. With none, start from a blank page (see ensureProject).
   function firstProject() {
     const list = CC.projects.list('hardware');
     const last = CC.store.get('cc.hw.current', null);
     if (last && list.some((p) => p.id === last)) return last;
-    if (list.length) return list[0].id;
-    const oldBlocks = CC.store.get('cc.workspace', null);
-    const oldBuffers = CC.store.get('cc.buffers', null);
-    const data = newProjectData();
-    if (oldBlocks) data.blocks = oldBlocks;
-    if (oldBuffers) data.buffers = { ...data.buffers, ...oldBuffers };
-    const oldLang = CC.store.get('cc.lang', null);
-    if (LANGS[oldLang]) data.lang = oldLang;
-    return CC.projects.create('hardware', 'My first hardware project', data).id;
+    return null;
+  }
+  function openBlank() {
+    stop();
+    state.loading = true;
+    state.projectId = null;
+    state.buffers = { javascript: '', python: '', arduino: '', pycircuit: '' };
+    state.blocksByMode = { sprite: EMPTY_BLOCKS(), circuit: EMPTY_BLOCKS() };
+    state.spriteLang = 'javascript'; state.circuitLang = 'arduino';
+    state.mode = null;
+    setMode(modeOfSide(state.side) || 'sprite', true);
+    setView('blocks');
+    circuit.set(null);
+    state.loading = false;
+    $('hwName').textContent = 'New project';
+    $('hwSaved').textContent = '';
+    R.reset();
+    updateGenerated();
   }
 
   $('hwRename').addEventListener('click', async () => {
+    if (!state.projectId) { const n = await CC.dialog.prompt('Name your project', 'My project', { okText: 'Create' }); if (n) { state.projectId = CC.projects.create('hardware', n, newProjectData()).id; CC.store.set('cc.hw.current', state.projectId); $('hwName').textContent = n; saveNow(); } return; }
     const meta = CC.projects.meta(state.projectId);
     const name = await CC.dialog.prompt('Rename project', meta?.name || '');
     if (name) { CC.projects.rename(state.projectId, name); $('hwName').textContent = name; }
@@ -327,7 +356,7 @@
     if (side === 'code') generatedView.refresh();
     if (side === 'circuit') circuit.refresh();
     const mode = modeOfSide(side);
-    if (mode && state.projectId) setMode(mode);
+    if (mode) setMode(mode);
   }
 
   // Sprite mode: Scratch-style robot blocks, JavaScript or Python.
@@ -346,13 +375,11 @@
     state.mode = mode;
     const circ = mode === 'circuit';
     workspace.updateToolbox(circ ? CC.arduinoBlocks.toolbox : toolbox);
-    loadWorkspace(state.blocksByMode[mode], circ ? CC.arduinoBlocks.STARTER : STARTER_BLOCKS);
-    for (const o of $('language').options) o.hidden = circ ? o.value !== 'arduino' : o.value === 'arduino';
-    $('language').disabled = circ;
+    loadWorkspace(state.blocksByMode[mode], EMPTY_BLOCKS());
+    for (const o of $('language').options) { const c = o.value === 'arduino' || o.value === 'pycircuit'; o.hidden = circ ? !c : c; }
     $('serialForm').hidden = !circ;
     $('page-hardware').classList.toggle('circuit-mode', circ);
-    fillExamples();
-    setLang(circ ? 'arduino' : state.spriteLang);
+    setLang(circ ? state.circuitLang : state.spriteLang);
     state.loading = was;
     updateGenerated();
     scheduleSave();
@@ -360,16 +387,17 @@
   function fillExamples() {
     const sel = $('exampleSelect');
     const list = state.mode === 'circuit'
-      ? Object.entries(CC.circuitSim.EXAMPLES).map(([k, e]) => [k, e.label])
+      ? Object.entries(CC.circuitSim.EXAMPLES).filter(([, e]) => (state.lang === 'pycircuit') === (e.lang === 'python')).map(([k, e]) => [k, e.label])
       : [['square', 'Robot: draw a square'], ['avoid', 'Robot: avoid walls'], ['line', 'Robot: follow the line'], ['dance', 'Robot: dance'], ['hello', 'Hello world'], ['loop', 'Loop & math']];
     sel.innerHTML = '<option value="">Load example…</option>' + list.map(([k, l]) => `<option value="${k}">${CC.esc ? CC.esc(l) : l.replace(/&/g, '&amp;')}</option>`).join('');
   }
 
   function setLang(lang) {
     state.lang = lang;
-    if (state.mode !== 'circuit' && lang !== 'arduino') state.spriteLang = lang;
+    if (state.mode === 'circuit') state.circuitLang = lang; else state.spriteLang = lang;
     $('language').value = lang;
-    $('genLangLabel').textContent = LANGS[lang].label;
+    $('genLangLabel').textContent = state.mode === 'circuit' ? 'Arduino (C++)' : LANGS[lang].label;
+    fillExamples();
     const was = state.loading;
     state.loading = true; // setValue below fires 'change'
     editor.setOption('mode', LANGS[lang].mode);
@@ -377,7 +405,7 @@
     editor.setValue(state.buffers[lang] || '');
     editor.clearHistory();
     state.loading = was;
-    generatedView.setOption('mode', LANGS[lang].mode);
+    generatedView.setOption('mode', state.mode === 'circuit' ? 'text/x-c++src' : LANGS[lang].mode);
     updateGenerated();
     scheduleSave();
   }
@@ -658,6 +686,7 @@
     stop();
     source = source || (state.view === 'blocks' ? 'blocks' : 'editor');
     const code = source === 'blocks' ? generateCode('arduino') : editor.getValue();
+    const codeLang = source === 'blocks' ? 'arduino' : state.lang;
     $('askAiBtn').hidden = true;
     if (fromUser && state.side !== 'circuit') setSide('circuit');
     const run = { circuit: true, lang: 'arduino', source, code, resolve: null, timer: null, result: { output: [], errors: [], notes: [] } };
@@ -668,7 +697,9 @@
     setStatus('simulating…');
     print(`— simulating the circuit (code ${source === 'blocks' ? 'from blocks' : 'from editor'}) —`, 'info');
     if (!circuit.get().parts.length) print('The circuit is empty: add parts in the Circuit & parts tab.', 'info');
+    else if (!code.trim()) print('No code yet: the circuit runs, but a board has nothing to do. Write code or drag blocks in.', 'info');
     const board = circuit.startSim(code, {
+      lang: codeLang === 'pycircuit' ? 'python' : 'arduino',
       onSerial: (text, newline, cls) => { if (current === run) { serialWrite(text, newline, cls); run.result.output.push(text); } },
       onError: (m) => { if (current === run) { print(m, 'err'); run.result.errors.push(m); } },
     });
@@ -718,13 +749,14 @@
 
   // ---------- AI helper ----------
   function snapshot() {
-    return { mode: state.mode, spriteLang: state.spriteLang, view: state.view, buffers: { ...state.buffers }, blocksByMode: { ...state.blocksByMode, [state.mode]: Blockly.serialization.workspaces.save(workspace) }, circuit: circuit.get() };
+    return { mode: state.mode, spriteLang: state.spriteLang, circuitLang: state.circuitLang, view: state.view, buffers: { ...state.buffers }, blocksByMode: { ...state.blocksByMode, [state.mode]: Blockly.serialization.workspaces.save(workspace) }, circuit: circuit.get() };
   }
   function restore(s) {
     state.loading = true;
     state.buffers = { ...s.buffers };
     state.blocksByMode = { ...s.blocksByMode };
     state.spriteLang = s.spriteLang;
+    state.circuitLang = s.circuitLang || 'arduino';
     state.mode = null;
     setMode(s.mode, true);
     if (modeOfSide(state.side) && modeOfSide(state.side) !== s.mode) setSide(s.mode === 'circuit' ? 'circuit' : 'robot');
@@ -735,8 +767,8 @@
     saveNow();
   }
   function setCode(lang, code) {
-    if (!LANGS[lang]) throw new Error('language must be javascript, python or arduino');
-    if (lang === 'arduino') setSide('circuit');
+    if (!LANGS[lang]) throw new Error('language must be javascript, python, arduino or pycircuit');
+    if (lang === 'arduino' || lang === 'pycircuit') setSide('circuit');
     else if (state.mode === 'circuit') setSide('robot');
     if (lang !== state.lang) setLang(lang);
     editor.setValue(String(code));
@@ -842,8 +874,8 @@ ${CC.circuit.catalogText()}`;
           };
         } },
       { name: 'write_code', label: 'Writing code', changes: true,
-        description: 'Replace the code in the text editor and switch to the Code view. language "arduino" is the code for the board in the circuit (switches to the Circuit & parts tab); javascript/python drive the sprite robot.',
-        input_schema: { type: 'object', properties: { language: { type: 'string', enum: ['javascript', 'python', 'arduino'] }, code: { type: 'string', description: 'The complete program.' } }, required: ['language', 'code'] },
+        description: 'Replace the code in the text editor and switch to the Code view. language "arduino" is C++ for the board in the circuit and "pycircuit" is Python for a Raspberry Pi / Pico / ESP32 in the circuit (both switch to the Circuit & parts tab); javascript/python drive the sprite robot.',
+        input_schema: { type: 'object', properties: { language: { type: 'string', enum: ['javascript', 'python', 'arduino', 'pycircuit'] }, code: { type: 'string', description: 'The complete program.' } }, required: ['language', 'code'] },
         run: ({ language, code }) => setCode(language, code) },
       { name: 'build_blocks', label: 'Building blocks', changes: true,
         description: 'Replace the block workspace with these blocks (Blockly JSON serialization) and switch to the Blocks view. mode "sprite" = robot blocks, "circuit" = Arduino blocks for the circuit (default: the mode that is open). Returns the code the blocks generate so you can check it.',
@@ -868,13 +900,13 @@ ${CC.circuit.catalogText()}`;
   });
 
   // ---------- start ----------
-  openProject(firstProject());
+  { const first = firstProject(); if (first) openProject(first); else openBlank(); }
   setSide(state.side);
   window.addEventListener('pagehide', saveNow);
 
   CC.hw = {
     openProject,
-    newProject: (name) => openProject(CC.projects.create('hardware', name || 'My robot', newProjectData()).id),
+    newProject: (name) => openProject(CC.projects.create('hardware', name || 'My project', newProjectData()).id),
     currentId: () => state.projectId,
     ask: (text) => { CC.router.go('hardware'); setSide('ai'); chat.ask(text); },
     setSide,
