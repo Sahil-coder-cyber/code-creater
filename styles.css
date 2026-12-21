@@ -210,9 +210,10 @@ select, .btn, input[type="text"], input[type="password"], textarea {
 
 /* ---------- App Studio ---------- */
 .st-main { flex: 1; min-height: 0; display: grid; grid-template-columns: 340px minmax(0, 1fr); }
-#page-apps.show-preview .st-main { grid-template-columns: 340px minmax(0, 1fr) minmax(0, 1fr); }
+#page-apps.show-code .st-main { grid-template-columns: 340px minmax(0, 1fr) minmax(0, 1fr); }
 .st-chat { border-right: 1px solid var(--border); }
-.st-code { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--border); }
+.st-code { display: none; flex-direction: column; min-height: 0; border-right: 1px solid var(--border); }
+#page-apps.show-code .st-code { display: flex; }
 .file-tabs { display: flex; gap: 2px; padding: 4px 6px 0; background: var(--panel); border-bottom: 1px solid var(--border); overflow-x: auto; }
 .file-tab { display: flex; align-items: center; border-radius: 8px 8px 0 0; }
 .file-tab button { font: inherit; font-size: 13px; color: var(--muted); background: none; border: 0; padding: 7px 10px; cursor: pointer; white-space: nowrap; }
@@ -221,8 +222,7 @@ select, .btn, input[type="text"], input[type="password"], textarea {
 .file-tab .x { padding: 4px 8px 4px 0; }
 .file-tab .x:hover { color: var(--red); }
 .file-add { font: inherit; font-size: 12px; color: var(--accent); background: none; border: 0; padding: 7px 10px; cursor: pointer; white-space: nowrap; }
-.st-preview { display: none; }
-#page-apps.show-preview .st-preview { display: grid; grid-template-rows: auto minmax(0, 1fr) auto 140px; min-height: 0; }
+.st-preview { display: grid; grid-template-rows: auto minmax(0, 1fr) auto 140px; min-height: 0; }
 .preview-box { min-height: 0; background: #fff; display: flex; justify-content: center; }
 .preview-box iframe { width: 100%; height: 100%; border: 0; background: #fff; }
 .preview-box.phone { background: var(--panel-2); padding: 12px; }
@@ -231,8 +231,8 @@ select, .btn, input[type="text"], input[type="password"], textarea {
 .console .error { color: var(--red); }
 .console .warn { color: #f59e0b; }
 .err-count { color: var(--red); margin-left: 6px; }
-#page-apps.full-preview .st-main { grid-template-columns: minmax(0, 1fr); }
-#page-apps.full-preview .st-chat, #page-apps.full-preview .st-code { display: none; }
+#page-apps.full-preview.full-preview .st-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+#page-apps.full-preview.full-preview .st-chat, #page-apps.full-preview.full-preview .st-code { display: none; }
 
 /* ---------- Dialogs & toasts ---------- */
 .modal-back { position: fixed; inset: 0; background: #0008; display: grid; place-items: center; padding: 16px; z-index: 50; }
@@ -250,9 +250,9 @@ select, .btn, input[type="text"], input[type="password"], textarea {
 /* ---------- Smaller screens ---------- */
 @media (max-width: 1200px) {
   .st-main { grid-template-columns: 300px minmax(0, 1fr); }
-  #page-apps.show-preview .st-main { grid-template-columns: 300px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
-  #page-apps.show-preview .st-chat { grid-row: span 2; }
-  #page-apps.show-preview .st-code { border-right: 0; border-bottom: 1px solid var(--border); }
+  #page-apps.show-code .st-main { grid-template-columns: 300px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
+  #page-apps.show-code .st-chat { grid-row: span 2; }
+  .st-code { border-right: 0; border-bottom: 1px solid var(--border); }
 }
 @media (max-width: 960px) {
   body { overflow: auto; height: auto; }
@@ -261,11 +261,10 @@ select, .btn, input[type="text"], input[type="password"], textarea {
   .hw-main { grid-template-columns: 1fr; }
   .left { grid-template-rows: 65vh 160px; }
   .side { border-left: 0; border-top: 1px solid var(--border); height: 640px; }
-  .st-main, #page-apps.show-preview .st-main { grid-template-columns: 1fr; grid-template-rows: 520px 420px; }
-  #page-apps.show-preview .st-main { grid-template-rows: 520px 420px 620px; }
-  .st-chat, #page-apps.show-preview .st-chat { grid-row: auto; border-right: 0; border-bottom: 1px solid var(--border); }
+  .st-main, #page-apps.show-code .st-main { grid-template-columns: 1fr; grid-template-rows: 520px 620px; }
+  #page-apps.show-code .st-main { grid-template-rows: 520px 420px 620px; }
+  .st-chat, #page-apps.show-code .st-chat { grid-row: auto; border-right: 0; border-bottom: 1px solid var(--border); }
   .controls { margin-left: 0; }
   .brand span { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
-#stShowErrs { color: inherit; font-weight: 700; }
