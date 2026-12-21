@@ -692,6 +692,8 @@
 
     // ----- pointer interaction -----
     const pinKeyOf = (el) => { const pin = el?.closest?.('[data-pin]'); const part = pin?.closest('[data-part]'); return pin && part ? `${part.dataset.part}.${pin.dataset.pin}` : null; };
+    // The pin under the pointer, even when a wire end or another part is drawn over it.
+    const pinAt = (cx, cy) => { for (const el of document.elementsFromPoint(cx, cy)) { if (!svg.contains(el)) break; const k = pinKeyOf(el); if (k) return k; } return null; };
     function drawTemp(to) {
       const [id, ...rest] = wiring.from.split('.');
       const part = state.parts.find((p) => p.id === id);
@@ -702,7 +704,7 @@
     svg.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
       svg.focus({ preventScroll: true });
-      const key = pinKeyOf(e.target);
+      const key = pinAt(e.clientX, e.clientY);
       const pt = toWorld(e.clientX, e.clientY);
       if (key) {
         e.preventDefault();
@@ -755,7 +757,7 @@
         onChange?.();
       } else if (g.kind === 'wire' && g.moved && wiring) {
         // Dragged from one pin and let go on another: finish the wire. Let go elsewhere: cancel.
-        const key = pinKeyOf(document.elementFromPoint(e.clientX, e.clientY));
+        const key = pinAt(e.clientX, e.clientY);
         const from = wiring.from;
         wiring = null; gTemp.textContent = '';
         if (key && key !== from) addWire(from, key); else renderInfo();
