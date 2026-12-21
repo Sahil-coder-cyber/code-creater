@@ -7,7 +7,7 @@ A browser app for making things with code: **drive a robot** with blocks or real
 ## Pages
 
 - **🏠 Home**: type an idea ("a robot that dances", "a quiz about animals") and it opens the right studio with the AI already working on it. Also quick ideas and recent projects.
-- **🔌 Hardware coding**: block coding (Blockly) for a simulated robot.
+- **🔌 Hardware coding**: block coding (Blockly) for a simulated robot, plus a Circuit & parts board with about 80 real electronics parts (Arduino, ESP32, Pico, micro:bit, Raspberry Pi, breadboards, sensors, motors, displays, chips) that you place and wire together.
   - Robot block categories: **Events** (*when ▶ Run is clicked*, *when robot bumps*), **Movement**, **Sensors**, **Lights & Sound**, **Pen**, **Control & Timing** (*forever*, *repeat until*, *wait until*, *timer*, *stop*…), plus Logic, Loops, Math, Text, Lists, Variables and Functions.
   - Blocks become **JavaScript** or **Python** as you build, and **Open in Code editor →** lets you keep going by hand.
   - The robot sends short messages to a **message feed** (bumps, *send message* blocks, "All done!").
@@ -34,6 +34,7 @@ npx serve .
 - `index.html`: all five pages and the CDN libraries (Blockly 11.2.1, CodeMirror 5.65.16, Pyodide 0.26.4)
 - `styles.css`: dark and light themes, layout
 - `core.js`: settings, saved projects, page switching, dialogs, downloads
+- `circuit.js`: parts library and circuit board (placing, wiring, breadboard connections)
 - `robot.js`: robot world, simulator, robot blocks and the animated arena
 - `ai.js`: the shared AI chat (Claude on claude.ai, or the visitor's API key elsewhere)
 - `hardware.js`: Hardware coding page (blocks, editor, code runners, robot AI tools)

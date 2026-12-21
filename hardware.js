@@ -234,6 +234,7 @@
     const ok = CC.projects.save(state.projectId, {
       lang: state.lang, view: state.view, buffers: state.buffers,
       blocks: Blockly.serialization.workspaces.save(workspace),
+      circuit: circuit.get(),
     });
     $('hwSaved').textContent = ok ? 'Saved ✓' : 'Not saved (storage full or blocked)';
   }
@@ -257,6 +258,7 @@
     }
     setLang(LANGS[data.lang] ? data.lang : 'javascript');
     setView(data.view === 'code' ? 'code' : 'blocks');
+    circuit.set(data.circuit);
     state.loading = false;
     $('hwName').textContent = meta.name;
     $('hwSaved').textContent = 'Saved ✓';
@@ -309,6 +311,7 @@
     document.querySelectorAll('#page-hardware .side-tab').forEach((t) => t.classList.toggle('active', t.dataset.side === side));
     document.querySelectorAll('#page-hardware .side-pane').forEach((p) => p.classList.toggle('active', p.id === `side-${side}`));
     if (side === 'code') generatedView.refresh();
+    if (side === 'circuit') circuit.refresh();
   }
 
   function setLang(lang) {
@@ -617,7 +620,7 @@
 
   // ---------- AI helper ----------
   function snapshot() {
-    return { lang: state.lang, view: state.view, buffers: { ...state.buffers }, blocks: Blockly.serialization.workspaces.save(workspace) };
+    return { lang: state.lang, view: state.view, buffers: { ...state.buffers }, blocks: Blockly.serialization.workspaces.save(workspace), circuit: circuit.get() };
   }
   function restore(s) {
     state.loading = true;
@@ -626,6 +629,7 @@
     Blockly.serialization.workspaces.load(s.blocks, workspace);
     setLang(s.lang);
     setView(s.view);
+    circuit.set(s.circuit);
     state.loading = false;
     updateGenerated();
     saveNow();
@@ -681,7 +685,14 @@ Robot blocks:
 - Lights & sound: robot_light (fields COLOR red|green|blue|yellow|purple|white), robot_light_off, robot_light_random, robot_blink (fields COLOR; input TIMES), robot_beep (fields NOTE C4..E5; input SECS), robot_melody (fields TUNE happy|sad|alarm|victory), robot_say (TEXT), robot_say_for (TEXT, SECS), robot_think (TEXT), robot_send (TEXT)
 - Pen: robot_pen (fields STATE down|up), robot_pen_color (fields COLOR), robot_pen_size (SIZE), robot_change_pen_size (BY), robot_stamp, robot_clear
 - Control & timing: robot_wait (SECS), robot_wait_until (COND boolean), robot_forever (statement DO; nothing can attach below), robot_repeat (TIMES, statement DO), robot_repeat_until (COND, DO), robot_if (COND, DO), robot_if_else (COND, DO, ELSE), robot_stop
-Standard blocks: logic_compare (fields OP EQ|NEQ|LT|LTE|GT|GTE; inputs A B), logic_operation (OP AND|OR; A B), logic_negate (BOOL), logic_boolean (BOOL TRUE|FALSE), math_number (NUM), math_arithmetic (OP ADD|MINUS|MULTIPLY|DIVIDE|POWER; A B), math_random_int (FROM TO), text (TEXT), text_join (extraState {"itemCount":2}; ADD0 ADD1), text_print (TEXT), variables_set (fields VAR {"id":varId}; input VALUE), variables_get (fields VAR {"id":varId}), math_change (fields VAR {"id":varId}; input DELTA). Declare every variable in "variables" and refer to it by id.`;
+Standard blocks: logic_compare (fields OP EQ|NEQ|LT|LTE|GT|GTE; inputs A B), logic_operation (OP AND|OR; A B), logic_negate (BOOL), logic_boolean (BOOL TRUE|FALSE), math_number (NUM), math_arithmetic (OP ADD|MINUS|MULTIPLY|DIVIDE|POWER; A B), math_random_int (FROM TO), text (TEXT), text_join (extraState {"itemCount":2}; ADD0 ADD1), text_print (TEXT), variables_set (fields VAR {"id":varId}; input VALUE), variables_get (fields VAR {"id":varId}), math_change (fields VAR {"id":varId}; input DELTA). Declare every variable in "variables" and refer to it by id.
+
+Circuit builder (the "Circuit & parts" tab): a Tinkercad-style board where people place real electronics parts and wire them. It is a drawing for planning and learning: it does not simulate electricity and is not driven by the robot program. Use get_circuit to see it and build_circuit to make one when they ask for a circuit or wiring. Good habits: a resistor (220 or 330) in series with every LED; LED anode (+) towards the pin, cathode (−) to GND; GND of every part joined; motors through a driver (l298n, uln2003) or transistor, never straight from a pin; 3.3V parts (esp01, rfid) on 3V3. Coordinates are in units where 10 = one breadboard hole; lay parts out left to right with space between them. Wire colours: red for power, black for GND, others for signals. Simplest reliable layout: place parts apart and wire pin to pin directly; only use breadboard holes ("bb1.a5" etc.) when they ask for a breadboard. After building, read connected_groups to check every connection is what you meant.
+Parts (type: name. pins):
+${CC.circuit.catalogText()}`;
+
+  // ---------- circuit builder (side panel) ----------
+  const circuit = CC.circuit.create({ root: $('side-circuit'), onChange: () => scheduleSave() });
 
   const chat = CC.ai.createChat({
     root: $('side-ai'),
@@ -719,6 +730,17 @@ Standard blocks: logic_compare (fields OP EQ|NEQ|LT|LTE|GT|GTE; inputs A B), log
         description: 'Replace the block workspace with these blocks (Blockly JSON serialization) and switch to the Blocks view. Returns the code the blocks generate so you can check it.',
         input_schema: { type: 'object', properties: { workspace: { type: 'object', description: '{"blocks":{"languageVersion":0,"blocks":[...]},"variables":[...]}' } }, required: ['workspace'] },
         run: ({ workspace: ws }) => loadBlocks(ws) },
+      { name: 'get_circuit', label: 'Looking at your circuit',
+        description: 'See the circuit in the "Circuit & parts" panel: every part (id, type, position, rotation, props), every wire ("partId.pin" to "partId.pin"), and connected_groups: which part pins end up electrically joined (through wires, breadboard strips, or legs plugged into the same breadboard column).',
+        input_schema: { type: 'object', properties: {} },
+        run: () => circuit.summary() },
+      { name: 'build_circuit', label: 'Building the circuit', changes: true,
+        description: 'Replace the whole circuit in the "Circuit & parts" panel. Give every part an id, a type from the parts list, and x/y (multiples of 10; leave about 40 units between parts). Wires join two pins written "partId.pin". Returns the new circuit with its connected groups so you can check it.',
+        input_schema: { type: 'object', properties: {
+          parts: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, type: { type: 'string' }, x: { type: 'number' }, y: { type: 'number' }, rotation: { type: 'number', enum: [0, 90, 180, 270] }, props: { type: 'object' } }, required: ['id', 'type', 'x', 'y'] } },
+          wires: { type: 'array', items: { type: 'object', properties: { from: { type: 'string' }, to: { type: 'string' }, color: { type: 'string', enum: Object.keys(CC.circuit.WIRE_COLORS) } }, required: ['from', 'to'] } },
+        }, required: ['parts', 'wires'] },
+        run: (spec) => { const r = circuit.build(spec); setSide('circuit'); return r; } },
       { name: 'run_program', label: 'Running it to check',
         description: "Run the program and return its printed output, errors, notes, and what the robot did (final position, bumps, messages it sent, seconds of animation). Runs the blocks or the editor code, whichever view is open, unless 'source' says which.",
         input_schema: { type: 'object', properties: { source: { type: 'string', enum: ['blocks', 'editor'] } } },
@@ -737,6 +759,7 @@ Standard blocks: logic_compare (fields OP EQ|NEQ|LT|LTE|GT|GTE; inputs A B), log
     currentId: () => state.projectId,
     ask: (text) => { CC.router.go('hardware'); setSide('ai'); chat.ask(text); },
     setSide,
+    circuit,
     run,
     loadBlocks,
     generateCode,

@@ -151,6 +151,7 @@
       <aside class="side">
         <nav class="side-tabs" aria-label="Side panel">
           <button class="side-tab" data-side="robot" type="button">🤖 Robot</button>
+          <button class="side-tab" data-side="circuit" type="button">🔌 Circuit &amp; parts</button>
           <button class="side-tab" data-side="ai" type="button">✨ AI helper</button>
           <button class="side-tab" data-side="code" type="button">📝 Code from blocks</button>
         </nav>
@@ -180,6 +181,8 @@
             <ul id="robotFeed" class="feed"><li class="muted">Messages from the robot appear here.</li></ul>
           </div>
         </div>
+
+        <div id="side-circuit" class="side-pane"></div>
 
         <div id="side-ai" class="side-pane"></div>
 
@@ -328,6 +331,7 @@
   <script src="core.js"></script>
   <script src="robot.js"></script>
   <script src="ai.js"></script>
+  <script src="circuit.js"></script>
   <script src="hardware.js"></script>
   <script src="studio.js"></script>
   <script src="pages.js"></script>
