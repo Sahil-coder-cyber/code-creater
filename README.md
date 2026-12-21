@@ -36,6 +36,8 @@ npx serve .
 - `core.js`: settings, saved projects, page switching, dialogs, downloads
 - `circuit.js`: parts library and circuit board (placing, wiring, breadboard connections)
 - `circuitsim.js`: runs the circuit (electricity, LEDs, motors, sensors) and the Arduino code on the board
+- `circuitpy.js`: runs Python for Raspberry Pi (RPi.GPIO, gpiozero), Pico and ESP32 (MicroPython) in the circuit
+- `circuit-art.js`: realistic drawings of the circuit parts
 - `arduino-blocks.js`: Tinkercad-style Arduino blocks for Circuit mode
 - `robot.js`: robot world, simulator, robot blocks and the animated arena
 - `ai.js`: the shared AI chat (Claude on claude.ai, or the visitor's API key elsewhere)

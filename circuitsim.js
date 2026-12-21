@@ -264,9 +264,9 @@
   const SEGS = { A: [12, 10, 16, 3], B: [27, 12, 3, 16], C: [27, 31, 3, 16], D: [12, 46, 16, 3], E: [10, 31, 3, 16], F: [10, 12, 3, 16], G: [12, 28, 16, 3] };
   const OVER = {
     led(v, p) {
-      const col = LED_COLORS[p.color] || '#ff3b30';
+      const col = LED_COLORS[p.color] || '#ff3b30', name = LED_COLORS[p.color] ? p.color : 'red';
       if (v.burnt) return `<path d="${DOME}" fill="#2b2b2b"/><path d="M0 -6 l10 6 M10 -6 l-10 6" stroke="#777" stroke-width="1.4"/>`;
-      return `<path d="${DOME}" fill="${mix(col, 0.45 + 0.55 * v.b)}"/>${glow(5, -3, 9 + 9 * v.b, col, v.b)}<ellipse cx="5" cy="-3" rx="5" ry="6" fill="#fff" opacity="${(0.65 * v.b).toFixed(2)}"/><ellipse cx="1" cy="-6" rx="2.5" ry="4" fill="#fff" opacity=".4"/>`;
+      return `<path d="${DOME}" fill="#000" opacity="${(0.32 * (1 - v.b)).toFixed(2)}"/>${glow(5, -3, 9 + 9 * v.b, col, v.b)}<path d="${DOME}" fill="url(#gl-${name})" opacity="${(0.9 * v.b).toFixed(2)}"/><ellipse cx="5" cy="-3" rx="5" ry="6" fill="#fff" opacity="${(0.75 * v.b).toFixed(2)}"/><ellipse cx="0.5" cy="-6.5" rx="2.2" ry="4" fill="#fff" opacity=".5"/>`;
     },
     rgbled(v) {
       const b = Math.max(v.R, v.G, v.B);

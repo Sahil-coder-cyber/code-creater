@@ -206,7 +206,7 @@ select, .btn, input[type="text"], input[type="password"], textarea {
 .circ-stage { position: relative; min-height: 0; overflow: hidden; }
 .circ-svg { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; background: var(--console); outline: none; }
 .circ-dot { fill: var(--border); }
-.cpart { cursor: move; }
+.cpart { cursor: move; filter: drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, .45)); }
 .csel { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 4 3; }
 .cpin { fill: transparent; cursor: crosshair; }
 .circ-temp, .circ-hl { pointer-events: none; }

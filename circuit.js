@@ -979,5 +979,5 @@
     }).join('\n')}`).join('\n');
   }
 
-  CC.circuit = { create, DEFS, CATEGORIES, catalogText, WIRE_COLORS, computeNets };
+  CC.circuit = { create, DEFS, CATEGORIES, catalogText, WIRE_COLORS, computeNets, draw: { T, R, C, L, P, pinLabels, LEAD, EDGE, esc, range, row, LED_COLORS, bands, ohms } };
 })();
