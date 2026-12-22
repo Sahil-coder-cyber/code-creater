@@ -59,7 +59,7 @@
   // New projects start empty: no blocks, no code, no parts.
   const EMPTY_BLOCKS = () => ({ blocks: { languageVersion: 0, blocks: [] } });
   const newProjectData = () => ({
-    mode: 'sprite', lang: 'javascript', view: 'blocks', blocks: EMPTY_BLOCKS(), circuitBlocks: EMPTY_BLOCKS(),
+    mode: 'sprite', scenery: false, lang: 'javascript', view: 'blocks', blocks: EMPTY_BLOCKS(), circuitBlocks: EMPTY_BLOCKS(),
     buffers: { javascript: '', python: '', arduino: '', pycircuit: '' },
   });
   const modeOfSide = (side) => (side === 'robot' ? 'sprite' : side === 'circuit' ? 'circuit' : null);
@@ -268,7 +268,7 @@
     if (!state.projectId) return;
     const cur = Blockly.serialization.workspaces.save(workspace);
     const ok = CC.projects.save(state.projectId, {
-      mode: state.mode, lang: state.spriteLang, circuitLang: state.circuitLang, view: state.view, buffers: state.buffers,
+      mode: state.mode, scenery: R.hasScenery(), lang: state.spriteLang, circuitLang: state.circuitLang, view: state.view, buffers: state.buffers,
       blocks: state.mode === 'circuit' ? state.blocksByMode.sprite : cur,
       circuitBlocks: state.mode === 'circuit' ? cur : state.blocksByMode.circuit,
       circuit: circuit.get(),
@@ -292,6 +292,7 @@
     setMode(modeOfSide(state.side) || (data.mode === 'circuit' ? 'circuit' : 'sprite'), true);
     setView(data.view === 'code' ? 'code' : 'blocks');
     circuit.set(data.circuit);
+    setScenery(!!data.scenery);
     state.loading = false;
     $('hwName').textContent = meta.name;
     $('hwSaved').textContent = 'Saved ✓';
@@ -319,6 +320,7 @@
     setMode(modeOfSide(state.side) || 'sprite', true);
     setView('blocks');
     circuit.set(null);
+    setScenery(false);
     state.loading = false;
     $('hwName').textContent = 'New project';
     $('hwSaved').textContent = '';
@@ -392,6 +394,12 @@
     sel.innerHTML = '<option value="">Load example…</option>' + list.map(([k, l]) => `<option value="${k}">${CC.esc ? CC.esc(l) : l.replace(/&/g, '&amp;')}</option>`).join('');
   }
 
+  function setScenery(on) {
+    R.setScenery(on);
+    $('sceneryToggle').checked = on;
+  }
+  $('sceneryToggle').addEventListener('change', (e) => { stop(); setScenery(e.target.checked); R.reset(); scheduleSave(); });
+
   function setLang(lang) {
     state.lang = lang;
     if (state.mode === 'circuit') state.circuitLang = lang; else state.spriteLang = lang;
@@ -443,7 +451,11 @@
   $('exampleSelect').addEventListener('change', (e) => {
     const ex = state.mode === 'circuit' ? CC.circuitSim.EXAMPLES[e.target.value]?.code : EXAMPLES[state.lang][e.target.value];
     e.target.value = '';
-    if (ex) { editor.setValue(ex); setView('code'); } // undo with Ctrl+Z
+    if (ex) {
+      // the wall and line examples need something to bump into / follow
+      if (state.mode !== 'circuit' && /somethingNear|something_near|lineLeft|line_left/.test(ex) && !R.hasScenery()) setScenery(true);
+      editor.setValue(ex); setView('code');
+    } // undo with Ctrl+Z
   });
 
   $('clearCodeBtn').addEventListener('click', () => { editor.setValue(''); }); // undo with Ctrl+Z
@@ -804,6 +816,7 @@ The robot world: arena 480 x 320 steps, origin top-left, y grows downward. Robot
 
 Robot commands (JavaScript camelCase; Python uses the snake_case form, e.g. turn_left):
 - Movement: forward(steps), backward(steps), forwardFor(seconds), turnLeft(deg), turnRight(deg), pointIn(direction), driveTo(x, y), driveUntilNear(steps), spin(times), setSpeed(1-100), changeSpeed(by), reset()
+- The arena starts empty (just walls). The "Track & crates" switch above it adds a black line loop and three boxes; line-following and avoid-the-boxes programs only make sense with it on, so tell the user to switch it on.
 - Sensors: distance(), somethingNear(steps) -> bool, touching(), lineLeft(), lineCenter(), lineRight() (true when that floor sensor sees the black line), colorUnder() -> "black"|"white", x(), y(), heading(), speed(), timer() (seconds), resetTimer()
 - Lights & sound: light("red"|"green"|"blue"|"yellow"|"purple"|"white"), lightOff(), randomLight(), blink(colour, times), beep("C4".."E5", seconds), melody("happy"|"sad"|"alarm"|"victory"), say(text), sayFor(text, seconds), think(text), send(text) (sends a short message to the robot's message feed)
 - Pen: penDown(), penUp(), penColor(colour), penSize(n), changePenSize(by), stamp(), clearDrawing()
@@ -826,7 +839,8 @@ Two modes, picked by the side tab:
 - Circuit mode (the "Circuit & parts" tab): a Tinkercad-style board where people place real electronics parts, wire them, and press Run (or "Start simulation") to simulate it. Electricity really flows: LEDs light (and burn out without a resistor), motors spin, servos turn, buzzers beep, relays click, LCDs and NeoPixels show what the code sends. While it runs, people click buttons/switches and move sliders for sensors (knob, light, temperature, distance…). The board (Arduino Uno/Nano/Mega, ESP32, Pico, micro:bit) runs Arduino C++ from the code editor (language "arduino") or from Arduino blocks. Serial.print output appears in Output, and people can type into the serial box. Any change to the circuit, blocks or code stops the run.
 Arduino code that works in the simulator: setup()/loop(), pinMode, digitalWrite, digitalRead, analogRead (0–1023 for 0–5V), analogWrite (PWM pins 3,5,6,9,10,11 on Uno), delay, millis, tone/noTone, pulseIn (ultrasonic ECHO), shiftOut (74HC595), map, constrain, random, Serial (print/println/available/read/readString/parseInt), Servo (attach/write), LiquidCrystal and LiquidCrystal_I2C (init/begin/backlight/clear/setCursor/print), Adafruit_NeoPixel (begin/setPixelColor/Color/ColorHSV/show/clear/fill/setBrightness), DHT (readTemperature/readHumidity). Pins are numbers (13) or A0–A5. A button wired pin → button → GND needs pinMode(pin, INPUT_PULLUP) and reads LOW when pressed. A floating input reads LOW.
 Arduino blocks (circuit mode, for build_blocks): hats ard_on_start (next chain = setup) and ard_forever (statement DO = loop; loose stacks also go in loop). Output: ard_builtin_led (fields STATE HIGH|LOW), ard_digital_write (fields PIN "0".."13"|"A0".."A5", STATE), ard_analog_write (fields PIN "3"|"5"|"6"|"9"|"10"|"11"; input VALUE), ard_servo (fields PIN; input ANGLE), ard_tone (fields PIN; inputs FREQ, SECS), ard_no_tone (PIN), ard_rgb (fields R G B pins, COLOUR one of #ff0000 #00ff00 #0000ff #ffff00 #ff8000 #8000ff #ff40a0 #00ffff #ffffff #000000), ard_serial_print (input TEXT; fields NL "ln"|""), ard_lcd_print (input TEXT; fields ROW "0"|"1", COL number), ard_lcd_clear, ard_neopixel (input INDEX; fields PIN, COLOUR). Input (values): ard_digital_read (PIN), ard_button (PIN; boolean, uses INPUT_PULLUP), ard_analog_read (PIN "A0".."A5"), ard_ultrasonic (fields TRIG, ECHO, UNIT cm|in), ard_temp (PIN; TMP36 °C), ard_millis (UNIT ms|s), ard_serial_available, ard_serial_read. Notation: ard_comment (field TEXT). Control: ard_wait (input TIME; field UNIT s|ms), ard_wait_until (COND), controls_repeat_ext (TIMES, DO), controls_whileUntil (fields MODE WHILE|UNTIL; BOOL, DO), controls_if (IF0, DO0, extraState {"hasElse":true} adds ELSE), controls_for (fields VAR; FROM TO BY DO), controls_flow_statements. Math: ard_high_low (STATE), ard_map (VALUE FL FH TL TH), logic_*, math_number, math_arithmetic, math_modulo, math_constrain, math_random_int, math_single, math_round, text, text_join; variables_set/variables_get/math_change.
-Building circuits: use get_circuit to see it and build_circuit to make one. Good habits: a resistor (220 or 330) in series with every LED; LED anode (+) towards the pin, cathode (−) to GND; GND of every part joined to the board's GND; motors through a driver (l298n, l293d) or transistor/MOSFET with its own battery, never straight from a pin; 3.3V parts (esp01, rfid) on 3V3. Coordinates are in units where 10 = one breadboard hole; lay parts out left to right with space between them. Wire colours: red for power, black for GND, others for signals. Simplest reliable layout: place parts apart and wire pin to pin directly; only use breadboard holes ("bb1.a5" etc.) when they ask for a breadboard. After building, read connected_groups to check every connection is what you meant, then write the code (write_code with language "arduino", or build_blocks with mode "circuit"), then run_program and read the simulation report (LED states, warnings, serial output) to check it really works.
+ASK BEFORE BUILDING A CIRCUIT. When someone asks for code or blocks "for a circuit" (for example "make code for a traffic light on an Arduino Uno"), give them the code or blocks only. Never call build_circuit on your own for that. First look at what is already on the board with get_circuit and write code that matches those pins. If the board is empty or doesn't match, finish the code, list the parts and the wiring in plain words (for example "red LED on pin 13 through 220Ω, cathodes to GND"), and then ask: "Do you want me to build this circuit on the board for you too?". Call build_circuit only when they clearly ask you to build, place, wire or draw the circuit, or when they answer yes to that question. Never replace or clear a circuit they already made without asking. Don't call run_program in circuit mode when the board is empty.
+Building circuits (only once they have asked or agreed): use get_circuit to see it and build_circuit to make one. Good habits: a resistor (220 or 330) in series with every LED; LED anode (+) towards the pin, cathode (−) to GND; GND of every part joined to the board's GND; motors through a driver (l298n, l293d) or transistor/MOSFET with its own battery, never straight from a pin; 3.3V parts (esp01, rfid) on 3V3. Coordinates are in units where 10 = one breadboard hole; lay parts out left to right with space between them. Wire colours: red for power, black for GND, others for signals. Simplest reliable layout: place parts apart and wire pin to pin directly; only use breadboard holes ("bb1.a5" etc.) when they ask for a breadboard. After building, read connected_groups to check every connection is what you meant, then write the code (write_code with language "arduino", or build_blocks with mode "circuit"), then run_program and read the simulation report (LED states, warnings, serial output) to check it really works.
 Parts (type: name. pins):
 ${CC.circuit.catalogText()}`;
 
@@ -886,7 +900,7 @@ ${CC.circuit.catalogText()}`;
         input_schema: { type: 'object', properties: {} },
         run: () => ({ ...circuit.summary(), simulation: circuit.simReport() || 'not running' }) },
       { name: 'build_circuit', label: 'Building the circuit', changes: true,
-        description: 'Replace the whole circuit in the "Circuit & parts" panel. Give every part an id, a type from the parts list, and x/y (multiples of 10; leave about 40 units between parts). Wires join two pins written "partId.pin". Returns the new circuit with its connected groups so you can check it.',
+        description: 'Replace the whole circuit in the "Circuit & parts" panel. ONLY call this when the person clearly asked you to build/place/wire the circuit, or said yes when you offered; never just because they asked for code. Give every part an id, a type from the parts list, and x/y (multiples of 10; leave about 40 units between parts). Wires join two pins written "partId.pin". Returns the new circuit with its connected groups so you can check it.',
         input_schema: { type: 'object', properties: {
           parts: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, type: { type: 'string' }, x: { type: 'number' }, y: { type: 'number' }, rotation: { type: 'number', enum: [0, 90, 180, 270] }, props: { type: 'object' } }, required: ['id', 'type', 'x', 'y'] } },
           wires: { type: 'array', items: { type: 'object', properties: { from: { type: 'string' }, to: { type: 'string' }, color: { type: 'string', enum: Object.keys(CC.circuit.WIRE_COLORS) } }, required: ['from', 'to'] } },

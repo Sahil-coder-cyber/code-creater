@@ -27,6 +27,11 @@ window.CC = window.CC || {};
     radius: 14,
     lineWidth: 10,
     start: { x: 240, y: 250, a: 0 }, // a = heading in degrees, 0 = facing right
+    obstacles: [],
+    track: [],
+  };
+  // The arena starts empty. "Track & crates" adds a black line loop and three boxes (see setScenery).
+  const SCENERY = {
     obstacles: [
       { x: 215, y: 135, w: 50, h: 50 },
       { x: 405, y: 16, w: 58, h: 40 },
@@ -594,6 +599,13 @@ window.CC = window.CC || {};
     BLOCK_STYLES,
     feed,
     /** Start a fresh run: robot back to start, trail cleared, queue emptied. */
+    /** Show (true) or clear (false) the line loop and the crates. The arena is empty by default. */
+    setScenery(on) {
+      WORLD.obstacles = on ? SCENERY.obstacles.map((o) => ({ ...o })) : [];
+      WORLD.track = on ? SCENERY.track.map((p) => [...p]) : [];
+      render();
+    },
+    hasScenery: () => WORLD.obstacles.length > 0 || WORLD.track.length > 0,
     reset() { queue.length = 0; qi = 0; frameNo = 0; lastBumpMsg = -999; resetState(); render(); },
     enqueue(ops) { for (const op of ops) queue.push(op); },
     /** Stop playing: drop what's left in the queue but keep the robot where it is. */

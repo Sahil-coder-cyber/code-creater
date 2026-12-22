@@ -309,3 +309,6 @@ select, .btn, input[type="text"], input[type="password"], textarea {
   .brand span { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+.check-btn { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.check-btn input { margin: 0; accent-color: var(--accent, #7c5cff); }
