@@ -30,15 +30,8 @@ window.CC = window.CC || {};
     obstacles: [],
     track: [],
   };
-  // The arena starts empty. "Track & crates" adds a black line loop and three boxes (see setScenery).
-  const SCENERY = {
-    obstacles: [
-      { x: 215, y: 135, w: 50, h: 50 },
-      { x: 405, y: 16, w: 58, h: 40 },
-      { x: 16, y: 262, w: 60, h: 42 },
-    ],
-    track: makeTrack(),
-  };
+  // The preview starts empty. The AI helper can fill it with a line to follow and boxes (see setScene).
+  const SCENE_PRESETS = { oval: makeTrack };
 
   const MELODIES = {
     happy: [['C4', 0.15], ['E4', 0.15], ['G4', 0.15], ['C5', 0.3]],
@@ -599,11 +592,30 @@ window.CC = window.CC || {};
     BLOCK_STYLES,
     feed,
     /** Start a fresh run: robot back to start, trail cleared, queue emptied. */
-    /** Show (true) or clear (false) the line loop and the crates. The arena is empty by default. */
-    setScenery(on) {
-      WORLD.obstacles = on ? SCENERY.obstacles.map((o) => ({ ...o })) : [];
-      WORLD.track = on ? SCENERY.track.map((p) => [...p]) : [];
+    /** What is in the preview: {track: [[x,y],…] (the black line), obstacles: [{x,y,w,h}] (boxes)}. */
+    getScene: () => ({ track: WORLD.track.map((p) => [...p]), obstacles: WORLD.obstacles.map((o) => ({ ...o })) }),
+    /** Replace the scene. Bad values are dropped; returns notes about anything that was changed. */
+    setScene(scene) {
+      const notes = [];
+      const W = WORLD.w, H = WORLD.h, cl = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(Number(v) * 10) / 10));
+      let track = [];
+      const rawTrack = scene?.line === 'oval' ? SCENE_PRESETS.oval() : scene?.track;
+      if (Array.isArray(rawTrack)) {
+        track = rawTrack.filter((p) => Array.isArray(p) && p.length >= 2 && Number.isFinite(+p[0]) && Number.isFinite(+p[1])).slice(0, 400).map((p) => [cl(p[0], 0, W), cl(p[1], 0, H)]);
+        if (track.length < 2) { track = []; if (rawTrack.length) notes.push('the line needs at least 2 points'); }
+      }
+      const obstacles = [];
+      for (const o of Array.isArray(scene?.obstacles) ? scene.obstacles.slice(0, 30) : []) {
+        const x = cl(o?.x, 0, W - 4), y = cl(o?.y, 0, H - 4), w = cl(o?.w, 4, W - x), h = cl(o?.h, 4, H - y);
+        const s = WORLD.start, r = WORLD.radius + 4;
+        const dx = s.x - Math.max(x, Math.min(s.x, x + w)), dy = s.y - Math.max(y, Math.min(s.y, y + h));
+        if (![o?.x, o?.y, o?.w, o?.h].every((v) => Number.isFinite(+v))) { notes.push('a box was skipped: it needs x, y, w and h'); continue; }
+        if (dx * dx + dy * dy < r * r) { notes.push(`a box at ${x},${y} was skipped: it covers the robot's start (${s.x},${s.y})`); continue; }
+        obstacles.push({ x, y, w, h });
+      }
+      WORLD.track = track; WORLD.obstacles = obstacles;
       render();
+      return notes;
     },
     hasScenery: () => WORLD.obstacles.length > 0 || WORLD.track.length > 0,
     reset() { queue.length = 0; qi = 0; frameNo = 0; lastBumpMsg = -999; resetState(); render(); },

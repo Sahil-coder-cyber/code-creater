@@ -221,7 +221,7 @@
     newBtn.onclick = reset;
     reset();
 
-    return { ask, reset, isBusy: () => busy };
+    return { ask, reset, isBusy: () => busy, tools };
   }
 
   CC.ai = { createChat, getKey, setKey, onClaudeAi, MODEL };

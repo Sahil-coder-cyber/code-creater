@@ -59,7 +59,7 @@
   // New projects start empty: no blocks, no code, no parts.
   const EMPTY_BLOCKS = () => ({ blocks: { languageVersion: 0, blocks: [] } });
   const newProjectData = () => ({
-    mode: 'sprite', scenery: false, lang: 'javascript', view: 'blocks', blocks: EMPTY_BLOCKS(), circuitBlocks: EMPTY_BLOCKS(),
+    mode: 'sprite', scene: null, lang: 'javascript', view: 'blocks', blocks: EMPTY_BLOCKS(), circuitBlocks: EMPTY_BLOCKS(),
     buffers: { javascript: '', python: '', arduino: '', pycircuit: '' },
   });
   const modeOfSide = (side) => (side === 'robot' ? 'sprite' : side === 'circuit' ? 'circuit' : null);
@@ -268,7 +268,7 @@
     if (!state.projectId) return;
     const cur = Blockly.serialization.workspaces.save(workspace);
     const ok = CC.projects.save(state.projectId, {
-      mode: state.mode, scenery: R.hasScenery(), lang: state.spriteLang, circuitLang: state.circuitLang, view: state.view, buffers: state.buffers,
+      mode: state.mode, scene: R.hasScenery() ? R.getScene() : null, lang: state.spriteLang, circuitLang: state.circuitLang, view: state.view, buffers: state.buffers,
       blocks: state.mode === 'circuit' ? state.blocksByMode.sprite : cur,
       circuitBlocks: state.mode === 'circuit' ? cur : state.blocksByMode.circuit,
       circuit: circuit.get(),
@@ -292,7 +292,7 @@
     setMode(modeOfSide(state.side) || (data.mode === 'circuit' ? 'circuit' : 'sprite'), true);
     setView(data.view === 'code' ? 'code' : 'blocks');
     circuit.set(data.circuit);
-    setScenery(!!data.scenery);
+    setScene(data.scene);
     state.loading = false;
     $('hwName').textContent = meta.name;
     $('hwSaved').textContent = 'Saved ✓';
@@ -320,7 +320,7 @@
     setMode(modeOfSide(state.side) || 'sprite', true);
     setView('blocks');
     circuit.set(null);
-    setScenery(false);
+    setScene(null);
     state.loading = false;
     $('hwName').textContent = 'New project';
     $('hwSaved').textContent = '';
@@ -394,12 +394,6 @@
     sel.innerHTML = '<option value="">Load example…</option>' + list.map(([k, l]) => `<option value="${k}">${CC.esc ? CC.esc(l) : l.replace(/&/g, '&amp;')}</option>`).join('');
   }
 
-  function setScenery(on) {
-    R.setScenery(on);
-    $('sceneryToggle').checked = on;
-  }
-  $('sceneryToggle').addEventListener('change', (e) => { stop(); setScenery(e.target.checked); R.reset(); scheduleSave(); });
-
   function setLang(lang) {
     state.lang = lang;
     if (state.mode === 'circuit') state.circuitLang = lang; else state.spriteLang = lang;
@@ -452,8 +446,8 @@
     const ex = state.mode === 'circuit' ? CC.circuitSim.EXAMPLES[e.target.value]?.code : EXAMPLES[state.lang][e.target.value];
     e.target.value = '';
     if (ex) {
-      // the wall and line examples need something to bump into / follow
-      if (state.mode !== 'circuit' && /somethingNear|something_near|lineLeft|line_left/.test(ex) && !R.hasScenery()) setScenery(true);
+      // the line-following example needs a line to follow
+      if (state.mode !== 'circuit' && /lineLeft|line_left/.test(ex) && !R.getScene().track.length) { setScene({ ...R.getScene(), line: 'oval' }); R.reset(); scheduleSave(); }
       editor.setValue(ex); setView('code');
     } // undo with Ctrl+Z
   });
@@ -520,7 +514,7 @@
   // ---------- running code ----------
   // Each language runs in its own Web Worker so a bad loop can't freeze the page.
   // Ops from the worker go to the stage, which prints output in step with the animation.
-  const WORKER_COMMON = `
+  const workerCommon = () => `
     const WORLD = ${JSON.stringify(R.WORLD)};
     const MELODIES = ${JSON.stringify(R.MELODIES)};
     ${R.createRobot.toString()}
@@ -535,7 +529,7 @@
     };
   `;
 
-  const JS_WORKER_SRC = `${WORKER_COMMON}
+  const jsWorkerSrc = () => `${workerCommon()}
     const fmt = (args) => args.map((x) => {
       if (typeof x === 'string') return x;
       try { return JSON.stringify(x); } catch { return String(x); }
@@ -557,7 +551,7 @@
     postMessage({ type: 'ready' });
   `;
 
-  const PY_WORKER_SRC = `${WORKER_COMMON}
+  const pyWorkerSrc = () => `${workerCommon()}
     importScripts('https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js');
     let py;
     const ready = (async () => {
@@ -591,10 +585,17 @@
 
   const TIMEOUT_MS = 10000;
   const workers = { javascript: null, python: null };
+  // The workers carry a copy of the preview's line and boxes, so a changed scene needs fresh ones.
+  function setScene(scene) {
+    const before = JSON.stringify(R.getScene());
+    const notes = R.setScene(scene);
+    if (JSON.stringify(R.getScene()) !== before) for (const l of Object.keys(workers)) { try { workers[l]?.terminate(); } catch { /* gone */ } workers[l] = null; }
+    return notes;
+  }
   let current = null; // the run in progress
 
   function makeWorker(lang) {
-    const src = lang === 'python' ? PY_WORKER_SRC : JS_WORKER_SRC;
+    const src = lang === 'python' ? pyWorkerSrc() : jsWorkerSrc();
     const w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
     w.ready = false;
     w.onmessage = ({ data }) => {
@@ -823,7 +824,7 @@ The robot world: arena 480 x 320 steps, origin top-left, y grows downward. Robot
 
 Robot commands (JavaScript camelCase; Python uses the snake_case form, e.g. turn_left):
 - Movement: forward(steps), backward(steps), forwardFor(seconds), turnLeft(deg), turnRight(deg), pointIn(direction), driveTo(x, y), driveUntilNear(steps), spin(times), setSpeed(1-100), changeSpeed(by), reset()
-- The arena starts empty (just walls). The "Track & crates" switch above it adds a black line loop and three boxes; line-following and avoid-the-boxes programs only make sense with it on, so tell the user to switch it on.
+- The Sprite preview starts empty (just walls). To make a line-following track or boxes to bump into, call set_scene yourself (the preview is 480 wide and 320 high; the robot starts at x 240, y 250 facing right). Line sensors only see the black line you draw, and somethingNear()/distance() only see boxes and the walls, so set the scene BEFORE you write a line-following or obstacle program. People can simply ask you for "a maze", "a track", "some boxes" or "a figure of eight".
 - Sensors: distance(), somethingNear(steps) -> bool, touching(), lineLeft(), lineCenter(), lineRight() (true when that floor sensor sees the black line), colorUnder() -> "black"|"white", x(), y(), heading(), speed(), timer() (seconds), resetTimer()
 - Lights & sound: light("red"|"green"|"blue"|"yellow"|"purple"|"white"), lightOff(), randomLight(), blink(colour, times), beep("C4".."E5", seconds), melody("happy"|"sad"|"alarm"|"victory"), say(text), sayFor(text, seconds), think(text), send(text) (sends a short message to the robot's message feed)
 - Pen: penDown(), penUp(), penColor(colour), penSize(n), changePenSize(by), stamp(), clearDrawing()
@@ -894,6 +895,18 @@ ${CC.circuit.catalogText()}`;
             code_from_blocks: generateCode(), recent_output: outputLines.slice(-20).join('\n'),
           };
         } },
+      { name: 'get_scene', label: 'Looking at the preview',
+        description: 'See what is in the Sprite preview: the black line (list of [x,y] points) and the boxes ({x,y,w,h}). The preview is 480 wide and 320 high; (0,0) is the top-left corner; the robot starts at x 240, y 250 facing right.',
+        input_schema: { type: 'object', properties: {} },
+        run: () => ({ width: 480, height: 320, robot_start: R.WORLD.start, ...R.getScene() }) },
+      { name: 'set_scene', label: 'Setting up the preview', changes: true,
+        description: 'Draw things in the Sprite preview, replacing what is there. "track" is the black line the line sensors can follow: a list of [x,y] points joined by straight segments (use many points for curves; ~30 units apart; the line is 10 wide, and the robot is about 28 wide, so keep turns gentle). "line":"oval" gives a ready-made oval loop instead. "obstacles" are boxes {x,y,w,h} (the robot bumps into them and distance()/somethingNear() see them); keep them off the robot start (240,250) and leave gaps of at least 50 for the robot to pass. Pass empty values to clear. Build a maze with boxes as walls. Use it BEFORE writing a program that needs a line or boxes.',
+        input_schema: { type: 'object', properties: {
+          line: { type: 'string', enum: ['oval'] },
+          track: { type: 'array', items: { type: 'array', items: { type: 'number' } } },
+          obstacles: { type: 'array', items: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, w: { type: 'number' }, h: { type: 'number' } }, required: ['x', 'y', 'w', 'h'] } },
+        } },
+        run: (spec) => { stop(); const notes = setScene(spec || {}); R.reset(); setSide('robot'); scheduleSave(); return { ok: true, ...(notes.length ? { notes } : {}), ...R.getScene() }; } },
       { name: 'write_code', label: 'Writing code', changes: true,
         description: 'Replace the code in the text editor and switch to the Code view. language "arduino" is C++ for the board in the circuit and "pycircuit" is Python for a Raspberry Pi / Pico / ESP32 in the circuit (both switch to the Circuit & parts tab); javascript/python drive the sprite robot.',
         input_schema: { type: 'object', properties: { language: { type: 'string', enum: ['javascript', 'python', 'arduino', 'pycircuit'] }, code: { type: 'string', description: 'The complete program.' } }, required: ['language', 'code'] },
@@ -929,6 +942,7 @@ ${CC.circuit.catalogText()}`;
     openProject,
     newProject: (name) => openProject(CC.projects.create('hardware', name || 'My project', newProjectData()).id),
     currentId: () => state.projectId,
+    tool: (name, input) => chat.tools.find((t) => t.name === name)?.run(input),
     ask: (text) => { CC.router.go('hardware'); setSide('ai'); chat.ask(text); },
     setSide,
     circuit,
