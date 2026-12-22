@@ -462,6 +462,13 @@
   $('clearOutBtn').addEventListener('click', () => { $('output').textContent = ''; $('askAiBtn').hidden = true; });
   $('runBtn').addEventListener('click', () => { R.unlockAudio(); run({ fromUser: true }); });
   $('stopBtn').addEventListener('click', () => stop('Stopped.'));
+  // Shortcut: Ctrl + . (Cmd + . on a Mac) stops a running program, from anywhere on the Hardware page.
+  document.addEventListener('keydown', (e) => {
+    if (!(e.key === '.' && (e.ctrlKey || e.metaKey))) return;
+    if (!current || !$('page-hardware').classList.contains('active') || document.querySelector('.modal-back')) return;
+    e.preventDefault();
+    stop('Stopped.');
+  });
   $('resetRobotBtn').addEventListener('click', () => { stop(); R.reset(); });
   $('animSpeed').addEventListener('change', (e) => R.setSpeed(e.target.value));
   $('askAiBtn').addEventListener('click', () => {
