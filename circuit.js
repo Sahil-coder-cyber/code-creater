@@ -716,8 +716,17 @@
       const p = sel?.kind === 'part' && state.parts.find((x) => x.id === sel.id);
       if (p) commit(() => { p.rot = ((p.rot || 0) + 90) % 360; });
     }
+    // Every pin takes one wire only. To branch off, use another pin or a breadboard strip.
+    const wireOn = (pin) => state.wires.find((w) => w.a === pin || w.b === pin);
+    const pinLabel = (key) => { const [id, ...r] = key.split('.'); const p = state.parts.find((x) => x.id === id); return p ? `${DEFS[p.type].name} ${r.join('.')}` : key; };
     function addWire(a, b, color = wireColor) {
       if (a === b || state.wires.some((w) => (w.a === a && w.b === b) || (w.a === b && w.b === a))) return null;
+      const taken = [a, b].find(wireOn);
+      if (taken) {
+        const msg = `${pinLabel(taken)} already has a wire. A pin takes only one wire: use another pin, or a breadboard row.`;
+        if (CC.toast) CC.toast(msg); else renderInfo();
+        return null;
+      }
       let n = 1;
       while (state.wires.some((w) => w.id === `w${n}`)) n++;
       const wire = { id: `w${n}`, a, b, color };
@@ -949,6 +958,8 @@
       for (const [i, w] of (spec?.wires || []).entries()) {
         const bad = [w.from, w.to].filter((k) => { const part = parts.find((p) => p.id === String(k).split('.')[0]); return !part || !DEFS[part.type].pinMap[String(k).slice(String(k).indexOf('.') + 1)]; });
         if (bad.length) { problems.push(`wire ${i}: unknown pin ${bad.map((b) => `"${b}"`).join(' and ')}`); continue; }
+        const dup = [w.from, w.to].find((k) => wires.some((x) => x.a === k || x.b === k));
+        if (dup) { problems.push(`wire ${i}: pin "${dup}" already has a wire (one wire per pin; use another pin of the same kind, e.g. a second GND pin, or a breadboard rail/row)`); continue; }
         wires.push({ id: `w${i + 1}`, a: w.from, b: w.to, color: w.color });
       }
       if (problems.length) throw new Error(`Circuit not changed. Fix these and try again: ${problems.slice(0, 12).join('; ')}`);
