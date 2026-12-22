@@ -482,6 +482,7 @@
 
     let state = { parts: [], wires: [] };
     let sel = null; // {kind:'part'|'wire', id}
+    let simPart = null; // while running: the part whose controls are shown (it is not "selected")
     let view = { tx: 40, ty: 40, s: 1 };
     let wiring = null; // {from: key}
     let gesture = null;
@@ -606,7 +607,7 @@
       return `${DEFS[part?.type]?.name || id} ${pin}`;
     }
     function renderSimInfo() {
-      const p = sel?.kind === 'part' && state.parts.find((x) => x.id === sel.id);
+      const p = simPart && state.parts.find((x) => x.id === simPart);
       const c = p && sim.controls(p.id);
       if (!p || !c || (!c.controls.length && !c.interact && !c.actions)) {
         info.innerHTML = '<b>▶ Simulation running</b><span>Click buttons and switches to use them. Click a sensor or knob to change what it senses. Hover a pin to see its voltage. Changing the circuit or the code stops the simulation.</span>';
@@ -759,17 +760,17 @@
         return;
       }
       const wireEl = e.target.closest('[data-wire]');
-      if (wireEl && !wiring) { sel = { kind: 'wire', id: wireEl.dataset.wire }; render(); return; }
+      if (wireEl && !wiring) { if (!sim) { sel = { kind: 'wire', id: wireEl.dataset.wire }; render(); } return; }
       const partEl = e.target.closest('[data-part]');
       if (sim && partEl && !wiring) {
         const p = state.parts.find((x) => x.id === partEl.dataset.part);
         const [lx, ly] = rotPt(pt[0] - p.x, pt[1] - p.y, (360 - (p.rot || 0)) % 360);
-        sel = { kind: 'part', id: p.id };
+        simPart = p.id;
         if (sim.press(p.id, lx, ly)) { e.preventDefault(); pressed = p.id; render(); return; }
       }
       if (partEl && !wiring) {
         const p = state.parts.find((x) => x.id === partEl.dataset.part);
-        sel = { kind: 'part', id: p.id };
+        if (!sim) sel = { kind: 'part', id: p.id };
         gesture = { kind: 'drag', part: p, ox: p.x, oy: p.y, start: pt, moved: false, before: snapshotJson() };
         render();
         return;
@@ -888,7 +889,7 @@
     function startSim(code, { onSerial, onError, boardId, lang } = {}) {
       stopSim(null);
       sim = CC.circuitSim.start({ state: JSON.parse(snapshotJson()), code: code || '', boardId, lang, onSerial: onSerial || (() => {}), onError: onError || (() => {}) });
-      wiring = null; gTemp.textContent = '';
+      wiring = null; gTemp.textContent = ''; sel = null; simPart = null; // nothing is selected while it runs
       stage.classList.add('simulating');
       simBtn.textContent = '■ Stop simulation';
       simBtn.classList.replace('primary', 'danger');
